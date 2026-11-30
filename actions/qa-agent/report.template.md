@@ -1,8 +1,14 @@
 ## QA Report: PASS | PASS WITH ISSUES | FAIL | PARTIAL
 
+<!-- qa-stub -->
+
 <!--
 Replace the heading's alternatives with exactly one verdict. The check run reads
 that line; nothing else in this file is parsed.
+
+DELETE THE `qa-stub` COMMENT ABOVE with your first real observation. While it is
+here the pipeline treats this file as an unfilled template and publishes nothing:
+a report that exists before anything was observed is not a report.
 
 Keep observations and judgement apart. An observation says what you did and what
 happened, and links the evidence. A judgement says what it means, and names the
@@ -15,6 +21,10 @@ an HTML `video` element out of a comment entirely, so an embedded one renders as
 nothing and takes the evidence with it. Paths stay relative; the pipeline
 repoints them at public URLs, and a path that names a file nobody captured fails
 the run.
+
+The sign-in row below cites files the pipeline captured before you were called.
+Keep it if you used it, delete it if you did not, and add one row per observation
+of your own.
 -->
 
 ### What this change set out to do
@@ -25,10 +35,7 @@ One sentence, from the description and the discussion -- not from the diff.
 
 | # | what I did | what happened | evidence |
 |---|---|---|---|
-| 1 |  |  | ![sign-in before](./before-home.png) |
-| 2 |  |  | ![sign-in after](./after-home.png) |
-| 3 |  |  | [recording](./after-flow.mp4) |
-| 4 |  |  | [response](./after-courses.json) |
+| 1 | Opened the app's own sign-in screen, signed out, then signed in through it |  | ![sign-in](./preflight/after-login.png) ![after signing in](./preflight/after-signed-in.png) |
 
 ### Judgement
 

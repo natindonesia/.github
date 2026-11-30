@@ -22,6 +22,11 @@ author: natindonesia
 #
 # A run without credentials does not fail: it warns and leaves the captures in
 # whatever artifact the caller uploads.
+#
+# An unfilled template is not a report. The file the agent is told to create
+# first carries a `qa-stub` marker and no citation until it has observed
+# something; either condition means nothing is uploaded and the comment says the
+# run has no verdict, which is what the check run will report.
 
 inputs:
   pr-number:
@@ -35,8 +40,8 @@ inputs:
     description: |
       Report file inside the evidence directory. Relative links in it are
       repointed. Leave empty to auto-detect qa-report.md, evidence.md, report.md,
-      QA_REPORT.md. With no report at all, a labelled file listing is posted
-      instead, and the caller is told so.
+      QA_REPORT.md. With no report at all, nothing is uploaded and the comment
+      says so: a run that produced no report must not read as evidence.
     required: false
     default: ""
   bucket:

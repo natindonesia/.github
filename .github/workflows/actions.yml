@@ -184,6 +184,40 @@ jobs:
           expect partial     '## QA Report: PARTIAL'
           expect no-report   '' false
           expect not-applicable '' true
+          # The template's first line names all four and contains
+          # "QA Report: PASS". Substring matching scored it pass, which is how a
+          # run that never edited the template produced a green check.
+          expect no-report '## QA Report: PASS | PASS WITH ISSUES | FAIL | PARTIAL'
+          expect no-report "$(cat actions/qa-agent/report.template.md)"
+
+      - name: Assert an unfilled template is not published
+        run: |
+          set -euo pipefail
+          rm -rf fixtures/stub && mkdir -p fixtures/stub/output
+          # The shape of the two runs this exists for: the template copied and
+          # abandoned (#113), and the template with a verdict picked but no
+          # observation (#114).
+          cp actions/qa-agent/report.template.md fixtures/stub/output/qa-report.md
+          printf '## QA Report: PARTIAL\n\n### Observations\n\n| 1 |  |  |  |\n' \
+            > fixtures/stub/picked.md
+
+          publish() {
+            local report="$1" out="$2"
+            GITHUB_WORKSPACE="$PWD/fixtures/stub" GITHUB_REPOSITORY=natindonesia/selftest \
+              PR_NUMBER=1 GITHUB_RUN_ID=1 BUCKET=b ENDPOINT=e PUBLIC_BASE=https://example.com \
+              AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x DRY_RUN=true POST_COMMENT=false \
+              GITHUB_OUTPUT="$out" EVIDENCE_DIR=output REPORT="$report" \
+              bash actions/publish-evidence/publish.sh > /dev/null 2>&1
+          }
+
+          publish qa-report.md /tmp/stub-template.out
+          test "$(sed -n 's/^uploaded=//p' /tmp/stub-template.out)" = "0"
+          test -z "$(sed -n 's/^rendered-report=//p' /tmp/stub-template.out)"
+
+          cp fixtures/stub/picked.md fixtures/stub/output/qa-report.md
+          publish qa-report.md /tmp/stub-picked.out
+          test "$(sed -n 's/^uploaded=//p' /tmp/stub-picked.out)" = "0"
+          test -z "$(sed -n 's/^rendered-report=//p' /tmp/stub-picked.out)"
 
       - name: Assert only what the report refers to is uploaded
         run: |
@@ -264,6 +298,11 @@ jobs:
           done
           grep -q '### Observations' actions/qa-agent/report.template.md
           grep -q '### Judgement' actions/qa-agent/report.template.md
+          # The marker is what says "this file exists but nothing was observed".
+          # The agent is told to delete it, and publish-evidence refuses while it
+          # is there.
+          grep -q '<!-- qa-stub -->' actions/qa-agent/report.template.md
+          grep -q 'qa-stub' actions/publish-evidence/publish.sh
 
   harness:
     name: qa-harness
@@ -274,7 +313,7 @@ jobs:
     # find are pinned: a compose command that lost its shell variable to compose
     # interpolation, and a seed service that ran after the product started.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -297,6 +336,46 @@ jobs:
           assert not harness.answered(404)
           assert not harness.answered(500) and not harness.answered(503)
           print("answered(): ok")
+          PY
+
+      - name: Assert the contract's view of the product
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+
+          sys.path.insert(0, "actions/qa-harness")
+          import harness
+
+          # A contract that says nothing about its shape means a plain page at
+          # the root, photographed at a desktop width.
+          cfg = harness.load_config(Path("fixtures/app/qa.yml"))
+          assert cfg["kind"] == "" and cfg["path"] == "", cfg
+          assert cfg["viewport"] == "1440x900", cfg
+
+          def parse(extra):
+              text = Path("fixtures/app/qa.yml").read_text() + extra
+              path = Path(tempfile.mkdtemp()) / "qa.yml"
+              path.write_text(text)
+              return harness.load_config(path)
+
+          # A canvas app states both, and the preflight records them.
+          cfg = parse("kind: flutter-web\nviewport: 390x844\npath: /assets/app/\n")
+          assert (cfg["kind"], cfg["viewport"], cfg["path"]) == (
+              "flutter-web", "390x844", "/assets/app/"
+          ), cfg
+
+          # A base-href that does not start at the root is a contract bug, not a
+          # silent prefix.
+          for bad in ("kind: svg\n", "path: assets/app/\n", "viewport: wide\n"):
+              try:
+                  parse(bad)
+              except SystemExit:
+                  continue
+              raise AssertionError(f"accepted a bad contract: {bad!r}")
+          print("contract parsed: ok")
           PY
 
       - name: Start the fixture the way a repository is started
@@ -324,6 +403,37 @@ jobs:
           test "$(curl -fsS http://127.0.0.1:8200/site/seeded.txt)" = seeded
           test "$(curl -fsS http://127.0.0.1:8100/site/seeded.txt)" = seeded
           python3 -c "import json,os; d=json.load(open(os.environ['RUNNER_TEMP']+'/evidence/input/environment.json')); assert d['mode']=='compare', d; print('environment.json:', d['probes'])"
+
+      - name: Capture the fixture the way the pipeline does
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          # The branch's own preflight, against the two containers the harness
+          # job just started. This is the only place it runs before release: the
+          # pipeline dry run calls `@v1`, which cannot have the command yet.
+          python3 -m pip install --quiet "playwright==1.65.2" pyyaml
+          python3 -m playwright install --with-deps chromium
+          python3 actions/qa-harness/preflight.py \
+            --config fixtures/app/qa.yml \
+            --urls '{"after":"http://127.0.0.1:8200","before":"http://127.0.0.1:8100"}' \
+            --accounts "$(python3 -c 'import yaml;print(__import__("json").dumps(yaml.safe_load(open("fixtures/app/qa.yml"))["accounts"]))')" \
+            --evidence-dir "$RUNNER_TEMP/preflight"
+          for label in after before; do
+            test -s "$RUNNER_TEMP/preflight/preflight/${label}-login.png"
+            test -s "$RUNNER_TEMP/preflight/preflight/${label}-signed-in.txt"
+          done
+          python3 - <<'PY'
+          import json, os
+          root = os.environ["RUNNER_TEMP"] + "/preflight/preflight/login.json"
+          record = json.load(open(root))
+          # The fixture is a static page with no form: the sign-in cannot take,
+          # and that is recorded rather than raised.
+          for label in ("after", "before"):
+              assert record[label]["rendered"] is True, record
+              assert record[label]["signed_in"] is False, record
+          print("preflight:", {k: v["reason"] for k, v in record.items()})
+          PY
 
       - name: Stop the fixture
         if: always()

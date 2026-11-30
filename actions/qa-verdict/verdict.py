@@ -19,18 +19,29 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-# Longest prefix first: PASS WITH ISSUES would otherwise match PASS.
-VERDICTS = (
-    ("QA Report: PASS WITH ISSUES", "action_required", "pass-with-issues"),
-    ("QA Report: PASS", "success", "pass"),
-    ("QA Report: FAIL", "failure", "fail"),
-    ("QA Report: PARTIAL", "action_required", "partial"),
+# The verdict is a line of its own, matched whole. Substring matching looked
+# simpler and was wrong in the one case that matters: the template the agent is
+# handed begins `## QA Report: PASS | PASS WITH ISSUES | FAIL | PARTIAL`, which
+# contains "QA Report: PASS" -- so a run that never edited the template scored a
+# green check. The alternatives line has pipes in it and this pattern does not
+# allow them, which is the whole defence.
+VERDICT_LINE = re.compile(
+    r"^\s*##\s*QA Report:\s*(PASS WITH ISSUES|PASS|FAIL|PARTIAL)\s*$",
+    re.MULTILINE,
 )
+
+VERDICTS = {
+    "PASS WITH ISSUES": ("action_required", "pass-with-issues"),
+    "PASS": ("success", "pass"),
+    "FAIL": ("failure", "fail"),
+    "PARTIAL": ("action_required", "partial"),
+}
 
 SUMMARY_LIMIT = 65000
 
@@ -111,10 +122,9 @@ def main() -> int:
                 " exercise. Any captures from this run are unchanged-state baselines."
             )
     else:
-        for marker, matched_conclusion, matched_verdict in VERDICTS:
-            if marker in body:
-                conclusion, verdict = matched_conclusion, matched_verdict
-                break
+        match = VERDICT_LINE.search(body)
+        if match:
+            conclusion, verdict = VERDICTS[match.group(1)]
 
     if not body:
         body = (

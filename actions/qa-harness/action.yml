@@ -1,21 +1,26 @@
 name: qa-harness
 description: Read qa.yml, start the product a change provides, probe it, and stop it.
 
-# The four moments of the verification environment, behind one action:
+# The moments of the verification environment, behind one action:
 #
 #   resolve      before the scope gate. Reads the repository's contract and
 #                decides whether there is a baseline. Touches nothing.
 #   up           after the gate. Pulls the two images and starts the stack the
 #                repository's compose file describes, then waits until the
 #                declared URLs answer.
-#   environment  writes the note the agent reads: which URLs, which roles.
+#   preflight    after `up`. Opens each revision in a fresh browser, photographs
+#                the sign-in screen, signs in through it, photographs the first
+#                screen after. The agent starts from these instead of spending
+#                its steps rediscovering them.
+#   environment  writes the note the agent reads: which URLs, which roles, which
+#                captures exist, and whether signing in worked.
 #   down         always(). Stops the project and captures the product log.
 #
 # See README.md, "The verification pipeline".
 
 inputs:
   command:
-    description: resolve | up | environment | down
+    description: resolve | up | preflight | environment | down
     required: true
   config:
     description: Absolute path to the repository's qa.yml, read from the base checkout.
@@ -37,6 +42,10 @@ inputs:
     description: compare | single
     required: false
     default: ""
+  playwright-version:
+    description: Playwright, pinned so a browser update cannot change a capture.
+    required: false
+    default: "1.65.2"
   project:
     description: Compose project name, unique to this run.
     required: false
@@ -73,6 +82,15 @@ outputs:
   product-paths:
     description: Regular expression of the files that can change the product.
     value: ${{ steps.run.outputs.product-paths }}
+  kind:
+    description: What the product is made of, from qa.yml.
+    value: ${{ steps.run.outputs.kind }}
+  viewport:
+    description: WIDTHxHEIGHT the preflight captures at, from qa.yml.
+    value: ${{ steps.run.outputs.viewport }}
+  path:
+    description: The app's entry path inside each URL, from qa.yml.
+    value: ${{ steps.run.outputs.path }}
   after-image:
     description: Image built from the change, after `{base_sha}` substitution.
     value: ${{ steps.run.outputs.after-image }}
@@ -117,6 +135,9 @@ runs:
 
     - id: run
       shell: bash
+      # `preflight` is the one moment that needs a browser rather than docker, so
+      # it is its own step below; the harness here stays as it was.
+      if: inputs.command != 'preflight'
       env:
         COMMAND: ${{ inputs.command }}
         CONFIG: ${{ inputs.config }}
@@ -136,9 +157,10 @@ runs:
       run: |
         set -euo pipefail
 
-        # One harness, four moments. PyYAML is resolved by uv at call time so the
-        # runner image does not have to carry it, and the version is pinned so a
-        # contract that parses today parses the same way next month.
+        # One harness, five moments (the browser one is its own step below).
+        # PyYAML is resolved by uv at call time so the runner image does not have
+        # to carry it, and the version is pinned so a contract that parses today
+        # parses the same way next month.
         argv=()
 
         case "$COMMAND" in
@@ -155,8 +177,8 @@ runs:
             if [ "$QA_DRY_RUN" = "true" ]; then argv+=(--dry-run); fi
             ;;
           environment)
-            argv+=(--mode "$MODE" --urls "$QA_URLS" --accounts "$QA_ACCOUNTS"
-                  --evidence-dir "$QA_OUT")
+            argv+=(--config "$CONFIG" --mode "$MODE" --urls "$QA_URLS"
+                  --accounts "$QA_ACCOUNTS" --evidence-dir "$QA_OUT")
             ;;
           down)
             argv+=(--compose "$COMPOSE" --project "$QA_PROJECT" --log "$LOG_PATH")
@@ -169,3 +191,30 @@ runs:
 
         uv run --no-project --with "pyyaml==6.0.2" \
           python "${{ github.action_path }}/harness.py" "$COMMAND" "${argv[@]}"
+
+    - name: Capture what each revision shows
+      if: inputs.command == 'preflight'
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        QA_URLS: ${{ inputs.urls }}
+        QA_OUT: ${{ inputs.evidence-dir }}
+        QA_ACCOUNTS: ${{ inputs.accounts }}
+        PLAYWRIGHT_VERSION: ${{ inputs.playwright-version }}
+      run: |
+        set -euo pipefail
+        # The runner image does not carry a browser for the Python package, and
+        # a missing one surfaces as a launch error that reads like a product
+        # fault. Installed here, pinned by the same version, so the capture the
+        # report cites is reproducible.
+        uv run --no-project --with "playwright==${PLAYWRIGHT_VERSION}" \
+          python -m playwright install --with-deps chromium
+        # A fresh context per revision, no cookies: the sign-in screen only
+        # exists for a user who is not signed in, and it is part of the change.
+        # `kind`, `viewport` and `path` are read from the contract by
+        # preflight.py, so they cannot drift from what started the product.
+        uv run --no-project --with "playwright==${PLAYWRIGHT_VERSION}" \
+          --with "pyyaml==6.0.2" \
+          python "${{ github.action_path }}/preflight.py" \
+          --config "$CONFIG" --urls "$QA_URLS" --evidence-dir "$QA_OUT" \
+          --accounts "$QA_ACCOUNTS"

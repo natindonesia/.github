@@ -20,6 +20,12 @@ them may fail the run:
                  the evidence directory is published to a public bucket.
     down         stop the project and capture the product log.
 
+`preflight` is the fifth moment, and the one that keeps the agent on its job: it
+captures each revision's first screen, semantics tree and console before the
+agent is called, so that "how do I read a canvas" is answered once by the
+pipeline instead of a hundred times by the agent. It lives in `preflight.py`,
+next to this file.
+
 Everything the application side owns -- the compose file, the images, the URLs,
 the accounts -- comes in through qa.yml and compose.verify.yaml. Nothing here
 knows what a course catalogue, a tenant or a Frappe site is.
@@ -53,6 +59,12 @@ DEFAULTS: dict[str, Any] = {
     "max-iterations": 120,
     "agent-timeout": 30,
 }
+
+# What the product is made of, when the pipeline has to know. Empty means a plain
+# page: fetched as HTML and read as text. `flutter-web` means a canvas that has
+# to have its accessibility tree switched on before anything is legible, which
+# the preflight does for every run.
+KINDS = ("", "flutter-web")
 
 REQUIRED_URIS = ("after",)
 
@@ -191,8 +203,29 @@ def load_config(path: Path) -> dict[str, Any]:
         if name not in DEFAULTS:
             fail(f"{path}: unknown agent setting {name!r}; expected one of {sorted(DEFAULTS)}")
 
+    kind = str(raw.get("kind") or "").strip()
+    if kind not in KINDS:
+        fail(f"{path}: unknown kind {kind!r}; expected one of {[k for k in KINDS if k] or 'none'}")
+
+    # The preflight screenshots at this size. A phone layout collapses at a
+    # desktop width and the agent then reports a layout bug that only exists in
+    # the pipeline's own viewport, so the repository states it here.
+    viewport = str(raw.get("viewport") or "1440x900").strip()
+    if not re.fullmatch(r"\d{2,5}x\d{2,5}", viewport):
+        fail(f"{path}: `viewport` must look like 390x844, not {viewport!r}")
+
+    # The URL is an origin; the app is often served under a base-href. Without
+    # this, the pipeline photographs the site root -- a desk login, a 404, a
+    # proxy page -- and reports on something that is not the product.
+    app_path = str(raw.get("path") or "").strip()
+    if app_path and not app_path.startswith("/"):
+        fail(f"{path}: `path` must start with `/`, e.g. /assets/app/")
+
     return {
         "product-paths": str(raw["product-paths"]),
+        "kind": kind,
+        "viewport": viewport,
+        "path": app_path,
         "urls": {name: str(url).rstrip("/") for name, url in urls.items()},
         "images": {name: str(image) for name, image in images.items()},
         "accounts": accounts,
@@ -267,6 +300,9 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     mode = "compare" if before and config["urls"].get("before") else "single"
 
     output("product-paths", config["product-paths"])
+    output("kind", config["kind"])
+    output("viewport", config["viewport"])
+    output("path", config["path"])
     output("after-image", after)
     output("before-image", before)
     output("mode", mode)
@@ -281,6 +317,8 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             "### Verification contract",
             "",
             f"- mode: **{mode}**" + ("" if mode == "compare" else " (no baseline declared)"),
+            f"- kind: **{config['kind'] or 'plain page'}**, viewport `{config['viewport']}`",
+            f"- path: `{config['path'] or '/'}`",
             f"- after: `{after}`",
             f"- before: `{before or '—'}`",
             f"- urls: `{', '.join(f'{k}={v}' for k, v in config['urls'].items())}`",
@@ -623,6 +661,25 @@ def cmd_environment(args: argparse.Namespace) -> int:
     urls = json.loads(args.urls) if args.urls else {}
     accounts = json.loads(args.accounts or "[]")
     mode = args.mode or "single"
+    path = args.path
+    # The contract already says where the product starts. Reading it here keeps
+    # that one fact in one place rather than passing it through inputs the
+    # caller has to keep in step.
+    if args.config:
+        path = load_config(Path(args.config))["path"]
+
+    # What the preflight managed to do, so the agent is not told to sign in to a
+    # screen the credentials were just refused by.
+    preflight: dict[str, dict] = {}
+    record = Path(args.evidence_dir, "preflight", "login.json")
+    if record.is_file():
+        try:
+            preflight = json.loads(record.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            preflight = {}
+
+    def app_url(name: str) -> str:
+        return (urls.get(name) or "—").rstrip("/") + (path or "/")
 
     lines = [
         "# What you are looking at",
@@ -636,8 +693,8 @@ def cmd_environment(args: argparse.Namespace) -> int:
             "one database and one tenant, so a difference between them is the "
             "change and nothing else:",
             "",
-            f"- **before** (the revision this change is based on): {urls.get('before', '—')}",
-            f"- **after** (this change): {urls.get('after', '—')}",
+            f"- **before** (the revision this change is based on): {app_url('before')}",
+            f"- **after** (this change): {app_url('after')}",
             "",
         ]
     else:
@@ -646,7 +703,7 @@ def cmd_environment(args: argparse.Namespace) -> int:
             "against for this run, so describe what you see and say what you could "
             "not check.",
             "",
-            f"- **after** (this change): {urls.get('after', '—')}",
+            f"- **after** (this change): {app_url('after')}",
             "",
         ]
 
@@ -654,9 +711,9 @@ def cmd_environment(args: argparse.Namespace) -> int:
         has_password = any(account.get("password") for account in accounts)
         lines += [
             (
-                "Sign in with these roles. Passwords are in the environment, not in this file:"
+                "The roles the pipeline signed in with. Passwords are in the environment, not in this file:"
                 if has_password
-                else "Sign in with these roles:"
+                else "The roles the pipeline signed in with:"
             ),
             "",
         ]
@@ -668,6 +725,80 @@ def cmd_environment(args: argparse.Namespace) -> int:
     lines += [
         "The product was built and started before you were called. You cannot "
         "build it, install it, or start it.",
+        "",
+    ]
+
+    # What the pipeline already found out, so the run does not pay for it twice.
+    # The files are cited by their path inside the evidence directory, because
+    # that is what the report's relative links resolve against.
+    lines += [
+        "### What the pipeline has already captured",
+        "",
+        "`preflight/` holds a set per revision, taken in a fresh cookie-less "
+        "browser, so each one starts where a new visitor starts:",
+        "",
+        "- `<label>-login.png` — the sign-in screen exactly as a signed-out visitor "
+        "sees it, plus `-login.txt` with the text and roles it exposes.",
+        "- `<label>-signed-in.png` — the first screen after signing in through that "
+        "same form, plus `-signed-in.txt`.",
+        "- `<label>-url.txt` where the browser landed, and `-console.log` when the "
+        "page logged anything while booting.",
+        "",
+        "Cite them like any other capture — "
+        "`![after](./preflight/after-signed-in.png)` — and spend your steps on the "
+        "change rather than on the ground the pipeline already covered.",
+        "",
+        "### Did signing in work",
+        "",
+    ]
+
+    if not preflight:
+        lines += [
+            "No preflight record exists for this run, so nothing is known about the "
+            "sign-in screens. Say so rather than assuming.",
+            "",
+        ]
+    for label in ("before", "after"):
+        found = preflight.get(label)
+        if not found:
+            continue
+        if found.get("signed_in"):
+            outcome = "signed in through the app's own form"
+        elif not found.get("rendered"):
+            outcome = f"did not render ({found.get('reason') or 'no reason recorded'})"
+        else:
+            outcome = f"**the credentials were not accepted** ({found.get('reason')})"
+        lines.append(f"- **{label}**: {outcome}")
+    if preflight:
+        lines += [
+            "",
+            "A sign-in that fails on one revision and succeeds on the other is a "
+            "regression, and naming it is more valuable than anything further down "
+            "the app. A sign-in that fails on both is a fact about the contract's "
+            "credentials; say so instead of reporting it as a product fault.",
+            "",
+        ]
+
+    lines += [
+        "### Your job",
+        "",
+        "The screen is a canvas: the browser exposes almost no text and no HTML "
+        "form, so a text extraction returns a few characters and that is the "
+        "product working, not a fault to investigate. The `.txt` files above are "
+        "the accessibility tree — the readable form of those screens.",
+        "",
+        "Do not build a browser driver. A measured run spent roughly a hundred of "
+        "its steps writing one, re-extracting session cookies and grepping the "
+        "pipeline, and reached the screen under test ninety seconds before its "
+        "ceiling; every fact that driver established is already in `preflight/`. "
+        "You have a terminal, the diff, `gh` and these captures. If the change "
+        "lives on a screen nobody captured, name that screen and what you would "
+        "have needed to see — \"not reached\" is a legitimate observation, and one "
+        "honest line about it is worth more than a plausible guess.",
+        "",
+        "Every observation in the report must name the file it comes from. A "
+        "report that cites nothing is not a report, and the pipeline will not "
+        "publish it.",
         "",
     ]
 
@@ -735,7 +866,10 @@ def main() -> int:
     up.set_defaults(func=cmd_up)
 
     environment = sub.add_parser("environment")
+    environment.add_argument("--config", default="")
     environment.add_argument("--mode", default="single")
+    environment.add_argument("--kind", default="")
+    environment.add_argument("--path", default="")
     environment.add_argument("--urls", default="")
     environment.add_argument("--accounts", default="[]")
     environment.add_argument("--evidence-dir", required=True)

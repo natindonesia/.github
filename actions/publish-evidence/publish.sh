@@ -105,6 +105,7 @@ if [ -z "$report_path" ]; then
   summary ""
   summary "The run produced no report, so there was nothing to publish."
   echo "uploaded=0" >> "${GITHUB_OUTPUT:-/dev/null}"
+  echo "rendered-report=" >> "${GITHUB_OUTPUT:-/dev/null}"
   exit 0
 fi
 
@@ -120,6 +121,60 @@ mapfile -t referenced < <(
 )
 rm -f "$refmap"
 log "the report refers to ${#referenced[@]} file(s)"
+
+# --- is this a report, or the template it started from? ----------------------
+#
+# The prompt tells the agent to create the report first, from the template, so a
+# run cut short still leaves something behind. The cost of that is a file that
+# exists before anything has been observed, and a run that ends there publishes a
+# template whose first line is a verdict. That reads as a half-finished
+# verification when it is no verification at all -- so the two conditions below
+# both mean "nothing was written yet", and neither publishes.
+#
+# The marker is the agent's own signal: it is told to delete that line with its
+# first observation. The citation count is the mechanical one, for a run that
+# stripped the comment without observing anything, and it is also what the
+# prompt says an observation has to carry.
+stub_marker="${STUB_MARKER:-<!-- qa-stub -->}"
+unwritten=""
+if grep -qF -- "$stub_marker" "$report_path"; then
+  unwritten="the report is still the template: it contains \`$stub_marker\`"
+elif [ "${#referenced[@]}" -eq 0 ]; then
+  unwritten="the report cites no capture, so nothing in it was observed"
+fi
+
+if [ -n "$unwritten" ]; then
+  warning "$unwritten; nothing was published as a report"
+  summary "### Evidence"
+  summary ""
+  summary "No report was written. $unwritten."
+  summary ""
+  summary "Any captures this run took are in its \`evidence\` artifact."
+  echo "uploaded=0" >> "${GITHUB_OUTPUT:-/dev/null}"
+  echo "rendered-report=" >> "${GITHUB_OUTPUT:-/dev/null}"
+
+  # An earlier run's good report must not stand in for this one: the comment is
+  # the place a reviewer looks, and a stale one is worse than a plain sentence.
+  if [ "$POST_COMMENT" = "true" ] && [ "$DRY_RUN" != "true" ] && [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
+    {
+      printf '%s\n' "$COMMENT_MARKER"
+      printf '### No QA report was written\n\n'
+      printf 'This run produced no report, so there is no verdict in it: %s.\n\n' "$unwritten"
+      printf 'The check run on this pull request says what the gate did with that.\n'
+    } > /tmp/qa-evidence-none.md
+    if comment_id="$(gh api "repos/${REPO}/issues/${PR}/comments?per_page=100" \
+        --jq "[.[] | select(.body | contains(\"${COMMENT_MARKER}\"))] | last | .id // \"\"" 2>/dev/null)"; then
+      if [ -n "$comment_id" ]; then
+        gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" \
+          -F body=@/tmp/qa-evidence-none.md >/dev/null
+      else
+        gh api -X POST "repos/${REPO}/issues/${PR}/comments" \
+          -F body=@/tmp/qa-evidence-none.md >/dev/null
+      fi
+    fi
+  fi
+  exit 0
+fi
 
 files=()
 for rel in "${referenced[@]}"; do

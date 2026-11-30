@@ -2,9 +2,9 @@ name: qa-agent
 description: Ask an agent to verify a change by using a product that is already running.
 
 # The agent gets a product, not a repository: no checkout to build, no service to
-# start, no credentials to provision. What it gets is a browser-capable shell, the
-# two URLs, the accounts, and one instruction it cannot talk itself out of -- tell
-# what was observed apart from what it means.
+# start, no credentials to provision. What it gets is the URLs, the accounts, the
+# captures the pipeline already took, and one instruction it cannot talk itself
+# out of -- tell what was observed apart from what it means.
 #
 # The runtime is pinned here rather than in every repository, because a model
 # whose tool layer changed under it is a different judge.
@@ -17,6 +17,10 @@ inputs:
     description: compare | single
     required: false
     default: single
+  path:
+    description: The app's entry path inside each URL, from qa.yml.
+    required: false
+    default: ""
   accounts:
     description: JSON array of accounts the agent may sign in with.
     required: false
@@ -55,6 +59,7 @@ runs:
         MAX_ITERATIONS: ${{ inputs.max-iterations }}
         QA_MODE: ${{ inputs.mode }}
         QA_URLS: ${{ inputs.urls }}
+        QA_APP_PATH: ${{ inputs.path }}
         QA_ACCOUNTS_JSON: ${{ inputs.accounts }}
         QA_FOCUS: ${{ inputs.focus }}
         QA_OUT: ${{ inputs.evidence-dir }}
@@ -97,8 +102,12 @@ runs:
           break
         done
 
-        if grep -q "reached maximum iterations limit" /tmp/qa-agent.log; then
-          echo "::error title=QA agent ran out of iterations::No verdict was produced; see the step log."
+        # 3 is the agent's own signal that it spent the whole budget without
+        # finishing. The log is no longer the signal: the run is sliced so it can
+        # be told what is left, and "reached maximum iterations limit" now appears
+        # at every slice boundary whether or not the run finished.
+        if [ "$status" -eq 3 ]; then
+          echo "::error title=QA agent ran out of steps::No verdict was produced; see the step log."
           exit 1
         fi
 

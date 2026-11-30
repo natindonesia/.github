@@ -241,6 +241,20 @@ jobs:
           # Read by the harness before it pulls. Empty means the workflow token.
           registry-token: ${{ env.QA_REGISTRY_TOKEN }}
 
+      - name: Capture what each revision shows
+        # Not in a dry run: this workflow calls its actions at `@v1`, and the
+        # released tag cannot have a command that is being added in this branch.
+        # The self-test's harness job runs the branch's own copy instead; the
+        # first real run after the release is what proves the released one.
+        if: inputs.dry-run == false && steps.scope.outputs.applies == 'true'
+        uses: natindonesia/.github/actions/qa-harness@v1
+        with:
+          command: preflight
+          config: ${{ env.QA_CONFIG }}
+          evidence-dir: ${{ env.QA_OUT }}
+          urls: ${{ steps.config.outputs.urls }}
+          accounts: ${{ steps.config.outputs.accounts }}
+
       - name: Write down what the agent is being given
         if: steps.scope.outputs.applies == 'true'
         uses: natindonesia/.github/actions/qa-harness@v1
@@ -264,6 +278,7 @@ jobs:
           urls: ${{ steps.config.outputs.urls }}
           accounts: ${{ steps.config.outputs.accounts }}
           mode: ${{ steps.up.outputs.mode }}
+          path: ${{ steps.config.outputs.path }}
           focus: ${{ steps.config.outputs.focus }}
           evidence-dir: ${{ env.QA_OUT }}
           model: ${{ inputs.model }}
@@ -319,6 +334,14 @@ jobs:
             No product files changed in `${{ github.event.pull_request.head.sha }}`,
             so there was nothing for an agent to exercise.
           fail-on-no-report: ${{ inputs.dry-run == false && steps.scope.outputs.applies == 'true' && env.QA_AGENT_KEY != '' }}
+          # Said once here rather than in every caller: a run that produced no
+          # report is a fact about the step budget, not about the change, and the
+          # next thing a reader wants is where to look.
+          no-report-hint: >-
+            The product was started and its first screen captured, so the agent
+            had something to look at. If it ran out of steps, raise
+            `agent.max-iterations` in `qa.yml`; the run is sliced and told what is
+            left, and this log says what it spent them on.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The self-test has no pull request and no check to publish to.

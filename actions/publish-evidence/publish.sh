@@ -122,24 +122,13 @@ mapfile -t referenced < <(
 rm -f "$refmap"
 log "the report refers to ${#referenced[@]} file(s)"
 
-# --- is this a report, or the template it started from? ----------------------
+# --- did anything get observed? ----------------------------------------------
 #
-# The prompt tells the agent to create the report first, from the template, so a
-# run cut short still leaves something behind. The cost of that is a file that
-# exists before anything has been observed, and a run that ends there publishes a
-# template whose first line is a verdict. That reads as a half-finished
-# verification when it is no verification at all -- so the two conditions below
-# both mean "nothing was written yet", and neither publishes.
-#
-# The marker is the agent's own signal: it is told to delete that line with its
-# first observation. The citation count is the mechanical one, for a run that
-# stripped the comment without observing anything, and it is also what the
-# prompt says an observation has to carry.
-stub_marker="${STUB_MARKER:-<!-- qa-stub -->}"
+# The template marker this used to check is unused: no agent is handed a template
+# any more, and `submit_report` refuses an observation that cites nothing before
+# it reaches here. What is left is the mechanical check.
 unwritten=""
-if grep -qF -- "$stub_marker" "$report_path"; then
-  unwritten="the report is still the template: it contains \`$stub_marker\`"
-elif [ "${#referenced[@]}" -eq 0 ]; then
+if [ "${#referenced[@]}" -eq 0 ]; then
   unwritten="the report cites no capture, so nothing in it was observed"
 fi
 

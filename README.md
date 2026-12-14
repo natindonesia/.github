@@ -335,14 +335,11 @@ A recording: [the same clip](./after-flow.mp4).
 A document: [login spec](./login-spec.pdf).
 ```
 
-A file named `qa-report.md` is not by itself a report. The template the agent
-starts from carries a `<!-- qa-stub -->` line and cites the preflight captures;
-the agent is told to delete that line with its first real observation. While the
-marker is there -- or while the report cites no file at all -- `publish-evidence`
+A file named `qa-report.md` that cites no file is not a report. `publish-evidence`
 uploads nothing, says in the comment that the run produced no report, and the
 check run reports `no-report`. Twice, a run that spent its whole budget on setup
-published its untouched template -- whose first line is a verdict -- and the gate
-scored it.
+published an untouched template -- whose first line is a verdict -- and the gate
+scored it; the template is gone, and the citation count is what stops that now.
 
 `publish-evidence` reads the report, uploads the files it references and nothing
 else, rewrites those links and HTML `src`/`href` to public URLs, and encodes each

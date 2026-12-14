@@ -118,9 +118,6 @@ def build_prompt(evidence: Path, runtime: Path) -> str:
         f"Verify this change by examining the product already running at {where}. "
         f"Do not build, install or start anything. Read {evidence}/input/environment.md "
         f"first; the diff is at {runtime}/input/diff.patch. "
-        f"Look at it, do not only fetch it: `browser_snapshot` for the accessibility "
-        f"tree, `browser_take_screenshot` for a still, `browser_start_video` around a "
-        f"flow a reviewer would want to watch. Cite the files you capture. "
         f"Finish by calling submit_report."
     )
 

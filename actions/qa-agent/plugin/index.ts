@@ -4,6 +4,11 @@ import path from "node:path"
 
 const VERDICTS = ["PASS", "PASS WITH ISSUES", "FAIL", "PARTIAL"] as const
 
+// What a reviewer can look at without downloading anything. A report that only
+// cites text is a description of evidence, not evidence -- and the browser is
+// in the run precisely so this is always possible.
+const VISUAL = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i
+
 export default Plugin.define({
   id: "qa",
   async setup(ctx) {
@@ -15,8 +20,8 @@ export default Plugin.define({
         description:
           "Submit the finished QA report. Call this once, as the last thing you do. " +
           "It is rejected -- and you should fix it and call again -- if a cited file does " +
-          "not exist inside the evidence directory, if there is no observation, or if an " +
-          "observation cites nothing.",
+          "not exist inside the evidence directory, if there is no observation, if an " +
+          "observation cites nothing, or if nothing cited is a screenshot or recording.",
         options: { codemode: false },
         input: {
           type: "object",
@@ -35,7 +40,10 @@ export default Plugin.define({
                     type: "array",
                     minItems: 1,
                     items: { type: "string" },
-                    description: "Paths relative to the evidence directory.",
+                    description:
+                      "Paths relative to the evidence directory. At least one across the " +
+                      "whole report must be a screenshot or recording (.png, .jpg, .webp, " +
+                      ".webm, .mp4): text alone describes evidence instead of being it.",
                   },
                 },
                 required: ["did", "happened", "evidence"],
@@ -75,6 +83,14 @@ export default Plugin.define({
           }
           for (const n of r.rests_on ?? []) {
             if (n < 1 || n > r.observations.length) bad.push(`rests_on ${n} is not an observation number`)
+          }
+          const cited: string[] = r.observations.flatMap((o: any) => o.evidence ?? [])
+          if (!cited.some((e) => VISUAL.test(e))) {
+            bad.push(
+              "no screenshot or recording is cited: a report has to show what was seen, " +
+                "not only describe it. Take one with browser_take_screenshot (or record a " +
+                "flow with browser_start_video) and cite it.",
+            )
           }
 
           if (bad.length) throw new Error("REJECTED, fix these and call again:\n- " + bad.join("\n- "))

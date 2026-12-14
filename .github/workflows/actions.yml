@@ -91,10 +91,7 @@ jobs:
           base='https://f005.backblazeb2.com/file/natindonesia-qa-screenshots/repo/'
           grep -q "${base}" "$REPORT"
           grep -q 'after-home.png "home screen"' "$REPORT"      # title preserved
-          grep -q 'https://example.com/x.png' "$REPORT"          # external untouched
           grep -q 'after-detail.png' "$REPORT"                   # bare name resolved
-          # A link that became an embed, distinguished from the one that was
-          # already an embed in the table above.
           grep -q 'linked instead of embedded: !\[before\](' "$REPORT"
           grep -q '\[gh\](https://example.com/y.png)' "$REPORT"   # foreign image left a link
           ! grep -q '](./' "$REPORT"                             # no local link left

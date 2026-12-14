@@ -33,8 +33,6 @@ MARKDOWN = re.compile(r"(!?\[[^\]]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 HTML_ATTR = re.compile(r"""(\b(?:src|href)\s*=\s*)(["'])([^"']+)(\2)""", re.IGNORECASE)
 ABSOLUTE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 VIDEO = re.compile(r"\.(?:mp4|webm|mov)$", re.IGNORECASE)
-# What a reader can look at inline. A link to one of these is an embed that was
-# written without its `!`, and it renders as a filename with a URL attached.
 IMAGE = re.compile(r"\.(?:png|jpe?g|gif|webp|avif|svg|bmp|apng)$", re.IGNORECASE)
 
 
@@ -138,12 +136,7 @@ def main() -> int:
         if motion is not None:
             label = head[:-1].lstrip("!")[1:-1]
             return f"[![{label}]({motion})]({url})"
-        # A picture the report linked instead of embedded: the file is uploaded
-        # and resolvable, so it is an embed that is missing one character. Only
-        # a reference this run published -- `url != target` means it was a local
-        # path a moment ago. A link to somebody else's host is left as written:
-        # embedding it would put a foreign image in the comment on the strength
-        # of a URL the report merely mentioned.
+        # `url != target`: a local path this run published, not somebody's host.
         if url != target and not head.startswith("!") and IMAGE.search(path):
             return f"!{head}{url}{tail}"
         return f"{head}{url}{tail}"

@@ -88,8 +88,13 @@ runs:
       run: |
         set -euo pipefail
         if ! command -v opencode >/dev/null 2>&1; then
+          # V2 has its own installer: the v1 one refuses a 2.x version outright
+          # ("not an OpenCode 1 release"), which is how the first run of this
+          # action failed before the agent was ever called.
           # A pin, not a range: the tool layer moves between releases.
-          curl -fsSL https://opencode.ai/install | bash -s -- --version "${{ inputs.opencode-version }}"
+          curl -fsSL https://opencode.ai/v2/install \
+            | bash -s -- --version "${{ inputs.opencode-version }}"
           export PATH="$HOME/.opencode/bin:$PATH"
         fi
+        opencode --version
         python3 "${{ github.action_path }}/run.py"

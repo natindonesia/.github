@@ -239,7 +239,7 @@ def main() -> int:
 
     write_runtime(runtime, evidence, {"max_cost": max_cost})
     fetch_diff(runtime)
-    prompt = build_prompt(runtime, evidence)
+    prompt = build_prompt(evidence, runtime)
 
     # A rerun reuses the workspace, so a report from the previous attempt is
     # still there. Publishing it would report that attempt under this run.

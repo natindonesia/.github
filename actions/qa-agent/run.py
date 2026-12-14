@@ -26,11 +26,26 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPORT = "qa-report.md"
+PLAYWRIGHT_MCP_VERSION = "0.0.87"
 MAX_DIFF_BYTES = 100_000
 
 
 def env(name: str, default: str = "") -> str:
     return os.getenv(name, default) or default
+
+
+def browser_executable() -> str:
+    """The Chromium qa-setup already downloaded, so the MCP does not fetch another.
+
+    Two Playwright versions on one runner means two browsers, two downloads, and
+    a capture that was not taken by the same engine the preflight used.
+    """
+    cache = Path.home() / ".cache" / "ms-playwright"
+    for pattern in ("chromium-*/chrome-linux64/chrome", "chromium-*/chrome-linux/chrome"):
+        found = sorted(cache.glob(pattern))
+        if found:
+            return str(found[-1])
+    return ""
 
 
 def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
@@ -39,8 +54,29 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
     (runtime / "plugin" / "qa").mkdir(parents=True)
     shutil.copyfile(HERE / "plugin" / "index.ts", runtime / "plugin" / "qa" / "index.ts")
 
+    browser = browser_executable()
+    mcp = {
+        "servers": {
+            "browser": {
+                "type": "local",
+                "command": [
+                    "npx", "-y", f"@playwright/mcp@{PLAYWRIGHT_MCP_VERSION}",
+                    "--headless",
+                    # No saved profile: every run starts where a new visitor does,
+                    # and two runs cannot fight over one profile directory.
+                    "--isolated",
+                    # Auto-named captures land where the report can cite them.
+                    "--output-dir", str(evidence),
+                ]
+                + (["--executable-path", browser] if browser else []),
+                # Native tools, not Code Mode: the report cites these by name.
+                "codemode": False,
+            }
+        }
+    }
     config = {
         "$schema": "https://opencode.ai/config.json",
+        "mcp": mcp,
         "plugins": [
             {
                 "package": "./plugin/qa",
@@ -76,7 +112,11 @@ def build_prompt(evidence: Path, runtime: Path) -> str:
     return (
         f"Verify this change by examining the product already running at {where}. "
         f"Do not build, install or start anything. Read {evidence}/input/environment.md "
-        f"first; the diff is at {runtime}/input/diff.patch. Finish by calling submit_report."
+        f"first; the diff is at {runtime}/input/diff.patch. "
+        f"Look at it, do not only fetch it: `browser_snapshot` for the accessibility "
+        f"tree, `browser_take_screenshot` for a still, `browser_start_video` around a "
+        f"flow a reviewer would want to watch. Cite the files you capture. "
+        f"Finish by calling submit_report."
     )
 
 

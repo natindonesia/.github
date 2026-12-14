@@ -47,7 +47,6 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
                 "options": {
                     "evidenceDir": str(evidence),
                     "maxCost": plugin["max_cost"],
-                    "maxSteps": plugin["max_steps"],
                 },
             }
         ],
@@ -104,7 +103,7 @@ def fetch_diff(runtime: Path) -> None:
     out.write_text(text, encoding="utf-8")
 
 
-def run_agent(runtime: Path, model: str, prompt: str, max_cost: float, max_steps: int) -> int:
+def run_agent(runtime: Path, model: str, prompt: str, max_cost: float) -> int:
     """One run. Its stdout is the log, and also where the spend is read from."""
     command = [
         "opencode", "run",
@@ -144,11 +143,11 @@ def run_agent(runtime: Path, model: str, prompt: str, max_cost: float, max_steps
                 steps += 1
                 cost += float(part.get("cost") or 0)
                 print(f"  step {steps}: ${cost:.4f} total", flush=True)
-                if (max_cost and cost > max_cost) or (max_steps and steps >= max_steps):
+                if max_cost and cost > max_cost:
                     stopped = True
                     print(
-                        f"::warning title=Budget::stopping the agent at ${cost:.2f} / "
-                        f"{steps} steps of {max_cost:.2f} / {max_steps}",
+                        f"::warning title=Budget::stopping the agent at ${cost:.2f} of "
+                        f"${max_cost:.2f}",
                         flush=True,
                     )
                     os.killpg(process.pid, signal.SIGTERM)
@@ -186,11 +185,13 @@ def main() -> int:
     provider = env("LLM_MODEL", "openrouter/x").split("/", 1)[0]
     os.environ.setdefault(f"{provider.upper()}_API_KEY", api_key)
 
+    # One ceiling, and it is money. A step count is a guess about how much work
+    # a change needs, and the agent is the one who can tell; a budget is what the
+    # run actually costs, and the agent cannot see it at all.
     max_cost = float(env("MAX_BUDGET", "0.95"))
-    max_steps = int(env("MAX_ITERATIONS", "120"))
     model = env("LLM_MODEL", "openrouter/deepseek/deepseek-v4.1-flash-1017")
 
-    write_runtime(runtime, evidence, {"max_cost": max_cost, "max_steps": max_steps})
+    write_runtime(runtime, evidence, {"max_cost": max_cost})
     fetch_diff(runtime)
     prompt = build_prompt(runtime, evidence)
 
@@ -201,8 +202,8 @@ def main() -> int:
         stale.unlink()
         print("::notice title=Report::removed the report left by an earlier attempt")
 
-    print(f"model={model} budget=${max_cost:.2f} steps={max_steps}")
-    status = run_agent(runtime, model, prompt, max_cost, max_steps)
+    print(f"model={model} budget=${max_cost:.2f}")
+    status = run_agent(runtime, model, prompt, max_cost)
 
     if not stale.exists():
         print(

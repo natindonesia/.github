@@ -65,7 +65,7 @@ contract's credentials. Only a revision that never renders exits non-zero.
 
 `resolve` -> `product-paths`, `kind`, `viewport`, `path`, `after-image`,
 `before-image`, `mode`, `urls`, `accounts`, `focus`, `max-budget`,
-`max-iterations`, `agent-timeout`.
+`agent-timeout`.
 
 `up` -> `mode` (possibly degraded), `probes`, `notes`.
 

@@ -152,8 +152,7 @@ accounts:
 focus: Course catalogue, enrolment, and switching tenants as an admin.
 
 agent:
-  max-budget: 0.75
-  max-iterations: 60
+  max-budget: 0.5
   agent-timeout: 18
 ```
 

@@ -118,9 +118,6 @@ outputs:
   max-budget:
     description: Ceiling on agent spend, in dollars.
     value: ${{ steps.run.outputs.max-budget }}
-  max-iterations:
-    description: Ceiling on agent iterations.
-    value: ${{ steps.run.outputs.max-iterations }}
   agent-timeout:
     description: Ceiling on agent wall clock, in minutes.
     value: ${{ steps.run.outputs.agent-timeout }}

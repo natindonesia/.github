@@ -196,6 +196,12 @@ def load_config(path: Path) -> dict[str, Any]:
 
     agent = raw.get("agent") or {}
     for name in agent:
+        if name == "max-iterations":
+            # Retired: the agent decides when it has looked enough, and the only
+            # ceiling it cannot see for itself is money. A repository that still
+            # declares a step count is not a reason to refuse to verify a change.
+            log(f"{path}: ignoring `agent.max-iterations` -- the agent stops when the report is submitted or the budget runs out")
+            continue
         if name not in DEFAULTS:
             fail(f"{path}: unknown agent setting {name!r}; expected one of {sorted(DEFAULTS)}")
 
@@ -662,9 +668,11 @@ def cmd_environment(args: argparse.Namespace) -> int:
     # that one fact in one place rather than passing it through inputs the
     # caller has to keep in step.
     focus = ""
+    kind = ""
     if args.config:
         contract = load_config(Path(args.config))
         path = contract["path"]
+        kind = contract.get("kind") or ""
         # The authors' words belong here, next to everything else the agent reads
         # about the environment: the prompt is one sentence, and a product
         # description it has to carry is a second place for the same fact.
@@ -778,6 +786,24 @@ def cmd_environment(args: argparse.Namespace) -> int:
             "regression, and naming it is more valuable than anything further down "
             "the app. A sign-in that fails on both is a fact about the contract's "
             "credentials; say so instead of reporting it as a product fault.",
+            "",
+        ]
+
+    if kind == "flutter-web":
+        lines += [
+            "### Turning on what a canvas hides",
+            "",
+            "This is a Flutter bundle: it paints into a canvas, and its accessibility "
+            "tree stays empty until the page's own switch is flipped. Before the first "
+            "`browser_snapshot`, run this with `browser_evaluate`:",
+            "",
+            "```js",
+            "document.querySelector('flt-semantics-placeholder')?.click()",
+            "```",
+            "",
+            "After that the snapshot is the Semantics tree, `browser_take_screenshot` is "
+            "what a person sees, and `browser_start_video` records a flow. Without it, a "
+            "canvas gives you an empty tree — say so rather than writing a driver.",
             "",
         ]
 

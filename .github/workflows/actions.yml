@@ -67,6 +67,8 @@ jobs:
           Documents: [login spec](./login-spec.pdf), [trace](./traces/run.har).
 
           An external link must survive untouched: ![gh](https://example.com/x.png).
+
+          A picture linked instead of embedded: [before](./before-home.png).
           MD
 
       - name: Publish with the action
@@ -90,6 +92,8 @@ jobs:
           grep -q 'after-home.png "home screen"' "$REPORT"      # title preserved
           grep -q 'https://example.com/x.png' "$REPORT"          # external untouched
           grep -q 'after-detail.png' "$REPORT"                   # bare name resolved
+          grep -q '!\[before\](' "$REPORT"                       # image link made an embed
+          grep -q 'External untouched: \[gh\](https://example.com/x.png)' "$REPORT"
           ! grep -q '](./' "$REPORT"                             # no local link left
 
       - name: Assert recordings and documents travel the same road as images
@@ -188,7 +192,6 @@ jobs:
           # "QA Report: PASS". Substring matching scored it pass, which is how a
           # run that never edited the template produced a green check.
           expect no-report '## QA Report: PASS | PASS WITH ISSUES | FAIL | PARTIAL'
-          expect no-report "$(cat actions/qa-agent/report.template.md)"
 
       - name: Assert an unfilled template is not published
         run: |
@@ -197,7 +200,9 @@ jobs:
           # The shape of the two runs this exists for: the template copied and
           # abandoned (#113), and the template with a verdict picked but no
           # observation (#114).
-          cp actions/qa-agent/report.template.md fixtures/stub/output/qa-report.md
+          printf '\x89PNG\r\n\x1a\n' > fixtures/stub/output/before-home.png
+          printf '## QA Report: PASS\n\n<!-- qa-stub -->\n\n![before](./before-home.png)\n' \
+            > fixtures/stub/output/qa-report.md
           printf '## QA Report: PARTIAL\n\n### Observations\n\n| 1 |  |  |  |\n' \
             > fixtures/stub/picked.md
 
@@ -285,23 +290,19 @@ jobs:
           set -euo pipefail
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
 
-      - name: Assert the report template is still the one the agent is handed
+      - name: Assert the verdict enum is the one the check run reads
         run: |
           set -euo pipefail
-          # The template is shipped inside the action and copied next to the agent
-          # at run time. A rename would silently drop it from the prompt, and the
-          # agent would be told to start from a file that is not there.
-          grep -q 'report.template.md' actions/qa-agent/agent.py
+          # The report's shape is `submit_report`'s schema now: the template is
+          # gone, and the four values it used to list live in the tool. If the
+          # enum and the scorer disagree, a report is accepted and never scored.
           for verdict in PASS 'PASS WITH ISSUES' FAIL PARTIAL; do
-            grep -q "$verdict" actions/qa-agent/report.template.md \
-              || { echo "::error::the template does not name the $verdict verdict"; exit 1; }
+            grep -Fq "\"$verdict\"" actions/qa-agent/plugin/index.ts \
+              || { echo "::error::submit_report does not offer the $verdict verdict"; exit 1; }
+            grep -Fq "$verdict" actions/qa-verdict/verdict.py \
+              || { echo "::error::qa-verdict does not score $verdict"; exit 1; }
           done
-          grep -q '### Observations' actions/qa-agent/report.template.md
-          grep -q '### Judgement' actions/qa-agent/report.template.md
-          # The marker is what says "this file exists but nothing was observed".
-          # The agent is told to delete it, and publish-evidence refuses while it
-          # is there.
-          grep -q '<!-- qa-stub -->' actions/qa-agent/report.template.md
+          # The marker still guards repositories that hand an agent a file.
           grep -q 'qa-stub' actions/publish-evidence/publish.sh
 
   harness:

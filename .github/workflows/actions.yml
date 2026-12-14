@@ -193,16 +193,13 @@ jobs:
           # run that never edited the template produced a green check.
           expect no-report '## QA Report: PASS | PASS WITH ISSUES | FAIL | PARTIAL'
 
-      - name: Assert an unfilled template is not published
+      - name: Assert a report that observed nothing is not published
         run: |
           set -euo pipefail
           rm -rf fixtures/stub && mkdir -p fixtures/stub/output
-          # The shape of the two runs this exists for: the template copied and
-          # abandoned (#113), and the template with a verdict picked but no
-          # observation (#114).
-          printf '\x89PNG\r\n\x1a\n' > fixtures/stub/output/before-home.png
-          printf '## QA Report: PASS\n\n<!-- qa-stub -->\n\n![before](./before-home.png)\n' \
-            > fixtures/stub/output/qa-report.md
+          # A verdict picked but nothing observed (#114): the report names a
+          # verdict and cites no capture, which is the only case left now that no
+          # agent is handed a template.
           printf '## QA Report: PARTIAL\n\n### Observations\n\n| 1 |  |  |  |\n' \
             > fixtures/stub/picked.md
 
@@ -214,10 +211,6 @@ jobs:
               GITHUB_OUTPUT="$out" EVIDENCE_DIR=output REPORT="$report" \
               bash actions/publish-evidence/publish.sh > /dev/null 2>&1
           }
-
-          publish qa-report.md /tmp/stub-template.out
-          test "$(sed -n 's/^uploaded=//p' /tmp/stub-template.out)" = "0"
-          test -z "$(sed -n 's/^rendered-report=//p' /tmp/stub-template.out)"
 
           cp fixtures/stub/picked.md fixtures/stub/output/qa-report.md
           publish qa-report.md /tmp/stub-picked.out
@@ -302,8 +295,6 @@ jobs:
             grep -Fq "$verdict" actions/qa-verdict/verdict.py \
               || { echo "::error::qa-verdict does not score $verdict"; exit 1; }
           done
-          # The marker still guards repositories that hand an agent a file.
-          grep -q 'qa-stub' actions/publish-evidence/publish.sh
 
   harness:
     name: qa-harness

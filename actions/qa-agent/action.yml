@@ -47,6 +47,12 @@ inputs:
     description: Ceiling on spend, in dollars.
     required: false
     default: "0.95"
+  max-iterations:
+    # Accepted so a caller that still passes it does not break, and ignored:
+    # the agent stops when it submits or when the budget is gone.
+    description: Deprecated, has no effect.
+    required: false
+    default: ""
   opencode-version:
     description: OpenCode release to run. A different release is a different judge.
     required: false

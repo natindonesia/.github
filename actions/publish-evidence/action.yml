@@ -23,10 +23,8 @@ author: natindonesia
 # A run without credentials does not fail: it warns and leaves the captures in
 # whatever artifact the caller uploads.
 #
-# An unfilled template is not a report. The file the agent is told to create
-# first carries a `qa-stub` marker and no citation until it has observed
-# something; either condition means nothing is uploaded and the comment says the
-# run has no verdict, which is what the check run will report.
+# A report that cites no capture is not a report. Nothing is uploaded and the
+# comment says the run has no verdict, which is what the check run will report.
 
 inputs:
   pr-number:

@@ -33,51 +33,6 @@ def env(name: str, default: str = "") -> str:
     return os.getenv(name, default) or default
 
 
-def accounts_block(accounts: list[dict]) -> str:
-    if not accounts:
-        return "No accounts were declared. Everything reachable anonymously is fair game."
-    lines = [
-        "The pipeline signed in with these roles. The passwords are in the "
-        "environment, for HTTP calls you make yourself; they never go in the report:",
-        "",
-    ]
-    for account in accounts:
-        role = account.get("role", "user")
-        identifier = account.get("email") or account.get("username") or ""
-        if account.get("password"):
-            lines.append(f"- `{role}`: {identifier} — password in `QA_PASSWORD_{role.upper()}`")
-        else:
-            lines.append(
-                f"- `{role}`: {identifier} — no password: the pipeline could not sign in "
-                "with it, so the signed-in screens are unverified"
-            )
-    return "\n".join(lines)
-
-
-def environment_block(mode: str, urls: dict, app_path: str) -> str:
-    if mode == "compare":
-        block = (
-            "Two revisions of the same product are running side by side, sharing one "
-            "database and one tenant.\n\n"
-            f"- **before** — the revision this change is based on: {urls.get('before', '—')}\n"
-            f"- **after** — this change: {urls.get('after', '—')}\n\n"
-            "A difference between them is this change and nothing else."
-        )
-    else:
-        block = (
-            "One revision is running: this change. No baseline was available for this "
-            "run, so there is nothing to compare against — say what you saw, and say "
-            "what you could not check.\n\n"
-            f"- **after** — this change: {urls.get('after', '—')}"
-        )
-    if app_path:
-        block += (
-            f"\n\nThe app itself is served at `{app_path}`, so the full address is the "
-            "URL above followed by that path."
-        )
-    return block
-
-
 def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
     """The project OpenCode loads: config, plugin, and nothing inherited."""
     shutil.rmtree(runtime, ignore_errors=True)
@@ -106,30 +61,24 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
     (runtime / "opencode.jsonc").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
 
-def build_prompt(runtime: Path, evidence: Path) -> str:
-    accounts = json.loads(env("QA_ACCOUNTS_JSON", "[]"))
-    focus = env("QA_FOCUS")
-    pr = "\n".join(
-        [
-            f"- Repository: {env('REPO_NAME', 'N/A')}",
-            f"- Number: #{env('PR_NUMBER', 'N/A')}",
-            f"- Title: {env('PR_TITLE', 'N/A')}",
-            f"- Base → head: `{env('PR_BASE_BRANCH', '?')}` → `{env('PR_HEAD_BRANCH', '?')}`",
-            f"- Commit under test: `{env('QA_HEAD_SHA', 'N/A')}`",
-        ]
+def build_prompt(evidence: Path, runtime: Path) -> str:
+    """One sentence to start, and nothing else.
+
+    The contract is the tool: `submit_report`'s schema is the template, and the
+    environment note the harness wrote says how this product is read. A prompt
+    that repeats either is a second copy of the rules, and the copies drift.
+    """
+    urls = json.loads(env("QA_URLS", "{}"))
+    mode = env("QA_MODE", "single")
+    if mode == "compare":
+        where = f"{urls.get('after', '—')} (this change) and {urls.get('before', '—')} (the revision it is based on)"
+    else:
+        where = f"{urls.get('after', '—')}"
+    return (
+        f"Verify this change by examining the product already running at {where}. "
+        f"Do not build, install or start anything. Read {evidence}/input/environment.md "
+        f"first; the diff is at {runtime}/input/diff.patch. Finish by calling submit_report."
     )
-    values = {
-        "environment": environment_block(env("QA_MODE", "single"), json.loads(env("QA_URLS", "{}")), env("QA_APP_PATH")),
-        "accounts": accounts_block(accounts),
-        "evidence": str(evidence),
-        "diff": str(runtime / "input" / "diff.patch"),
-        "focus": f"What this product is, in the authors' words: {focus}" if focus else "",
-        "pr": pr,
-    }
-    text = (HERE / "prompt.template.md").read_text(encoding="utf-8")
-    for key, value in values.items():
-        text = text.replace("{{" + key + "}}", value)
-    return text
 
 
 def fetch_diff(runtime: Path) -> None:

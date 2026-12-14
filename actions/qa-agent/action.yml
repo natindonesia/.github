@@ -47,10 +47,6 @@ inputs:
     description: Ceiling on spend, in dollars.
     required: false
     default: "0.95"
-  max-iterations:
-    description: Ceiling on steps, reported and enforced by the runner.
-    required: false
-    default: "120"
   opencode-version:
     description: OpenCode release to run. A different release is a different judge.
     required: false
@@ -68,7 +64,6 @@ runs:
       env:
         LLM_MODEL: ${{ inputs.model }}
         MAX_BUDGET: ${{ inputs.max-budget }}
-        MAX_ITERATIONS: ${{ inputs.max-iterations }}
         QA_MODE: ${{ inputs.mode }}
         QA_URLS: ${{ inputs.urls }}
         QA_APP_PATH: ${{ inputs.path }}

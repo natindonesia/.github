@@ -283,7 +283,6 @@ jobs:
           evidence-dir: ${{ env.QA_OUT }}
           model: ${{ inputs.model }}
           max-budget: ${{ steps.config.outputs.max-budget }}
-          max-iterations: ${{ steps.config.outputs.max-iterations }}
         env:
           LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -335,13 +334,12 @@ jobs:
             so there was nothing for an agent to exercise.
           fail-on-no-report: ${{ inputs.dry-run == false && steps.scope.outputs.applies == 'true' && env.QA_AGENT_KEY != '' }}
           # Said once here rather than in every caller: a run that produced no
-          # report is a fact about the step budget, not about the change, and the
-          # next thing a reader wants is where to look.
+          # report is a fact about the environment or the budget, not about the
+          # change, and the next thing a reader wants is where to look.
           no-report-hint: >-
             The product was started and its first screen captured, so the agent
-            had something to look at. If it ran out of steps, raise
-            `agent.max-iterations` in `qa.yml`; the run is sliced and told what is
-            left, and this log says what it spent them on.
+            had something to look at. If it stopped for money, raise
+            `agent.max-budget` in `qa.yml`; the step log says what it spent.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The self-test has no pull request and no check to publish to.

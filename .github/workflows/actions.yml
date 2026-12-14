@@ -67,6 +67,7 @@ jobs:
           Documents: [login spec](./login-spec.pdf), [trace](./traces/run.har).
 
           An external link must survive untouched: ![gh](https://example.com/x.png).
+          An external image written as a link is not embedded: [gh](https://example.com/y.png).
 
           A picture linked instead of embedded: [before](./before-home.png).
           MD
@@ -92,8 +93,10 @@ jobs:
           grep -q 'after-home.png "home screen"' "$REPORT"      # title preserved
           grep -q 'https://example.com/x.png' "$REPORT"          # external untouched
           grep -q 'after-detail.png' "$REPORT"                   # bare name resolved
-          grep -q '!\[before\](' "$REPORT"                       # image link made an embed
-          grep -q 'External untouched: \[gh\](https://example.com/x.png)' "$REPORT"
+          # A link that became an embed, distinguished from the one that was
+          # already an embed in the table above.
+          grep -q 'linked instead of embedded: !\[before\](' "$REPORT"
+          grep -q '\[gh\](https://example.com/y.png)' "$REPORT"   # foreign image left a link
           ! grep -q '](./' "$REPORT"                             # no local link left
 
       - name: Assert recordings and documents travel the same road as images

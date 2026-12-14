@@ -3,11 +3,18 @@ description: Ask an agent to verify a change by using a product that is already 
 
 # The agent gets a product, not a repository: no checkout to build, no service to
 # start, no credentials to provision. What it gets is the URLs, the accounts, the
-# captures the pipeline already took, and one instruction it cannot talk itself
-# out of -- tell what was observed apart from what it means.
+# captures the pipeline already took, and a tool it must call to finish.
 #
-# The runtime is pinned here rather than in every repository, because a model
-# whose tool layer changed under it is a different judge.
+# Two things are not the agent's call:
+#
+#   1. It may not build anything. A product that is not up is caught before this
+#      action runs, so "could not verify" is a statement about the change.
+#   2. Observation is not judgement, and both are structure rather than prose:
+#      the report arrives through `submit_report`, which rejects an observation
+#      that cites nothing and a citation that names a file nobody captured.
+#
+# The runtime is OpenCode, pinned here rather than in every repository, because
+# a model whose tool layer changed under it is a different judge.
 
 inputs:
   urls:
@@ -30,10 +37,10 @@ inputs:
     required: false
     default: ""
   evidence-dir:
-    description: Where the agent writes its report and captures.
+    description: Where the agent's capture are, and where the report is written.
     required: true
   model:
-    description: LLM the agent runs on.
+    description: Model the agent runs on, as provider/model.
     required: false
     default: openrouter/deepseek/deepseek-v4.1-flash-1017
   max-budget:
@@ -41,9 +48,14 @@ inputs:
     required: false
     default: "0.95"
   max-iterations:
-    description: Ceiling on iterations.
+    description: Ceiling on steps, reported and enforced by the runner.
     required: false
     default: "120"
+  opencode-version:
+    description: OpenCode release to run. A different release is a different judge.
+    required: false
+    default: 2.4.4
+
 runs:
   using: composite
   steps:
@@ -51,7 +63,7 @@ runs:
       id: run
       shell: bash
       # No `timeout-minutes` here: a composite step does not accept it, and the
-      # runner rejects the whole action when it is present. The ceiling belongs on
+      # runner rejects the whole action when it is present. The wall clock is on
       # the step that calls this action, in qa-verify.yml.
       env:
         LLM_MODEL: ${{ inputs.model }}
@@ -63,68 +75,21 @@ runs:
         QA_ACCOUNTS_JSON: ${{ inputs.accounts }}
         QA_FOCUS: ${{ inputs.focus }}
         QA_OUT: ${{ inputs.evidence-dir }}
-        QA_RUNTIME: ${{ github.workspace }}/.qa-runtime
+        # Outside the checkout on purpose: OpenCode loads configuration and
+        # instructions from the directory it runs in and its parents, and the
+        # change under test must never be what configures it.
+        QA_RUNTIME: ${{ runner.temp }}/qa-agent
         QA_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         PR_TITLE: ${{ github.event.pull_request.title }}
-        PR_BODY: ${{ github.event.pull_request.body }}
         PR_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         PR_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
         REPO_NAME: ${{ github.repository }}
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
-        set -o pipefail
-
-        # GitHub answers 500 for a busy pull request diff ("this diff is
-        # temporarily unavailable"). The agent cannot start without it, and a
-        # busy server is not a verdict about this change.
-        attempt=1
-        status=0
-        while :; do
-          status=0
-          # `playwright` is here for the browser tool, which runs inside this
-          # process, not in the shell the agent opens. The version comes from
-          # qa-setup so the browsers on disk are the ones this can launch.
-          uv run --no-project \
-            --with "litellm==1.105.7" \
-            --with "openhands-sdk==1.62.0" \
-            --with "openhands-tools==1.62.0" \
-            --with "playwright==${PLAYWRIGHT_VERSION:-1.65.2}" \
-            --with lmnr \
-            python "${{ github.action_path }}/agent.py" 2>&1 | tee /tmp/qa-agent.log || status=$?
-
-          if grep -q "diff is temporarily unavailable" /tmp/qa-agent.log && [ "$attempt" -lt 3 ]; then
-            attempt=$((attempt + 1))
-            echo "::warning title=Retrying the agent::the pull request diff was temporarily unavailable"
-            sleep 30
-            continue
-          fi
-          break
-        done
-
-        # 3 is the agent's own signal that it spent the whole budget without
-        # finishing. The log is no longer the signal: the run is sliced so it can
-        # be told what is left, and "reached maximum iterations limit" now appears
-        # at every slice boundary whether or not the run finished.
-        if [ "$status" -eq 3 ]; then
-          echo "::error title=QA agent ran out of steps::No verdict was produced; see the step log."
-          exit 1
+        set -euo pipefail
+        if ! command -v opencode >/dev/null 2>&1; then
+          # A pin, not a range: the tool layer moves between releases.
+          curl -fsSL https://opencode.ai/install | bash -s -- --version "${{ inputs.opencode-version }}"
+          export PATH="$HOME/.opencode/bin:$PATH"
         fi
-
-        if ! command -v ffmpeg >/dev/null 2>&1; then exit "$status"; fi
-
-        # A recording that cannot be watched is not evidence. Shrink anything
-        # heavy before publishing, and leave the original in place if ffmpeg
-        # declines.
-        while IFS= read -r -d '' video; do
-          size="$(stat -c %s "$video")"
-          [ "$size" -gt 8388608 ] || continue
-          small="${video%.*}.small.mp4"
-          if ffmpeg -loglevel error -y -i "$video" -vf "scale='min(1280,iw)':-2,fps=15" \
-               -c:v libx264 -preset veryfast -crf 30 -an "$small"; then
-            mv "$small" "$video"
-            echo "shrunk $(basename "$video") from $((size / 1048576))MB"
-          fi
-        done < <(find "$QA_OUT" -type f \( -name '*.mp4' -o -name '*.webm' -o -name '*.mov' \) -print0 2>/dev/null)
-
-        exit "$status"
+        python3 "${{ github.action_path }}/run.py"

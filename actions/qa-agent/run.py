@@ -91,6 +91,11 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
             # are the agent's to make, the product's checkout is not its to edit.
             {"action": "edit", "resource": "*", "effect": "deny"},
             {"action": "edit", "resource": f"{evidence}/*", "effect": "allow"},
+            # `browser_run_code_unsafe` executes arbitrary code in the Playwright
+            # server process -- RCE-equivalent, and a licence to write exactly the
+            # browser driver this pipeline spent a hundred steps learning not to
+            # need. The snapshot, screenshot and video tools are the way in.
+            {"action": "browser_browser_run_code_unsafe", "resource": "*", "effect": "deny"},
         ],
     }
     (runtime / "opencode.jsonc").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")

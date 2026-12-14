@@ -309,18 +309,15 @@ Everything else about the agent's work is its own judgement. These are not:
    truth about the change, not about its own setup.
 2. **Observation is not judgement.** Observations are reproducible and carry an
    evidence link; judgements name the observations they rest on; anything not
-   exercised is listed as unverified. The report's shape is the agent's, but its
-   first line must be exactly one of `## QA Report: PASS`,
-   `## QA Report: PASS WITH ISSUES`, `## QA Report: FAIL` or
-   `## QA Report: PARTIAL`, because that line is what the check run reads.
+   exercised is listed as unverified. The shape is `submit_report`'s schema, and
+   the verdict it accepts is the one the check run reads.
 
 ### The contract the agent writes against
 
 The agent never learns about object storage, and Common never goes looking for
 it. One path is agreed before the run: `qa-report.md` in the evidence directory,
-started from the template the agent is handed
-([`report.template.md`](actions/qa-agent/report.template.md)). Whatever the agent
-captures lives beside it, and the pipeline uploads that directory. Anything left
+written by `submit_report` after it has been checked. Whatever the agent captures
+lives beside it, and the pipeline uploads that directory. Anything left
 somewhere else is the agent's mistake and stays unpublished -- the run does not
 grow a search path that changes from run to run.
 

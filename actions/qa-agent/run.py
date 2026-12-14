@@ -65,6 +65,10 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
                     # No saved profile: every run starts where a new visitor does,
                     # and two runs cannot fight over one profile directory.
                     "--isolated",
+                    # The runner is the container; Chromium's own sandbox needs
+                    # user namespaces it does not have, and without this the MCP
+                    # launches and never serves a page.
+                    "--no-sandbox",
                     # Auto-named captures land where the report can cite them.
                     "--output-dir", str(evidence),
                 ]

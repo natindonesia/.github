@@ -665,8 +665,14 @@ def cmd_environment(args: argparse.Namespace) -> int:
     # The contract already says where the product starts. Reading it here keeps
     # that one fact in one place rather than passing it through inputs the
     # caller has to keep in step.
+    focus = ""
     if args.config:
-        path = load_config(Path(args.config))["path"]
+        contract = load_config(Path(args.config))
+        path = contract["path"]
+        # The authors' words belong here, next to everything else the agent reads
+        # about the environment: the prompt is one sentence, and a product
+        # description it has to carry is a second place for the same fact.
+        focus = contract.get("focus") or ""
 
     # What the preflight managed to do, so the agent is not told to sign in to a
     # screen the credentials were just refused by.
@@ -776,6 +782,14 @@ def cmd_environment(args: argparse.Namespace) -> int:
             "regression, and naming it is more valuable than anything further down "
             "the app. A sign-in that fails on both is a fact about the contract's "
             "credentials; say so instead of reporting it as a product fault.",
+            "",
+        ]
+
+    if focus:
+        lines += [
+            "### What this product is, in the authors' words",
+            "",
+            focus.strip(),
             "",
         ]
 

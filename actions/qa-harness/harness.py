@@ -815,22 +815,23 @@ def cmd_environment(args: argparse.Namespace) -> int:
             "",
         ]
 
+    lines += ["### Your job", ""]
+    if kind == "flutter-web":
+        lines += [
+            "The screen is a canvas: the browser exposes almost no text and no HTML "
+            "form, so a text extraction returns a few characters and that is the "
+            "product working, not a fault to investigate.",
+            "",
+        ]
+
     lines += [
-        "### Your job",
-        "",
-        "The screen is a canvas: the browser exposes almost no text and no HTML "
-        "form, so a text extraction returns a few characters and that is the "
-        "product working, not a fault to investigate. The `.txt` files above are "
-        "the accessibility tree — the readable form of those screens.",
-        "",
-        "Do not build a browser driver. A measured run spent roughly a hundred of "
-        "its steps writing one, re-extracting session cookies and grepping the "
-        "pipeline, and reached the screen under test ninety seconds before its "
-        "ceiling; every fact that driver established is already in `preflight/`. "
-        "You have a terminal, the diff, `gh` and these captures. If the change "
-        "lives on a screen nobody captured, name that screen and what you would "
-        "have needed to see — \"not reached\" is a legitimate observation, and one "
-        "honest line about it is worth more than a plausible guess.",
+        "You have a browser, a terminal, the diff and these captures. "
+        "`browser_snapshot` is the accessibility tree, `browser_take_screenshot` a "
+        "still, `browser_start_video` a flow -- use them rather than writing a "
+        "driver. If the change lives on a screen you cannot reach, name that screen "
+        "and what you would have needed to see: \"not reached\" is a legitimate "
+        "observation, and one honest line about it is worth more than a plausible "
+        "guess.",
         "",
         "Every observation in the report must name the file it comes from. A "
         "report that cites nothing is not a report, and the pipeline will not "

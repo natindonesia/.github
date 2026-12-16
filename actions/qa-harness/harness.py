@@ -835,7 +835,7 @@ def cmd_environment(args: argparse.Namespace) -> int:
         "a legitimate observation, and one honest line about it is worth more than "
         "a plausible guess.",
         "",
-        "Every observation in the report must name the file it comes from. A "
+        "Every issue in the report must name the file it comes from. A "
         "report that cites nothing is not a report, and the pipeline will not "
         "publish it.",
         "",

@@ -9,19 +9,19 @@ Two things are not the agent's call:
    the repository published. An agent that builds its own environment can spend
    the whole budget on `docker build`, and a build failure inside the gate reads
    as a verdict about the change.
-2. **Observation is not judgement.** An observation says what was done and what
-   happened and carries a file; a judgement names the observations it rests on;
-   anything not exercised is listed as unverified.
+2. **Expected is not actual.** Each issue states what the change should do and
+   what the product did, as observable facts, and carries a file.
 
 ## The report is a tool call
 
-`plugin/index.ts` registers `submit_report(verdict, intent, observations[],
-judgement, rests_on[], not_verified[], first_look, appendix_md)`. It refuses:
+`plugin/index.ts` registers `submit_report(issues[])`, where each issue is
+`{intent, expected, actual, evidence[]}`. It refuses:
 
 - a cited path that does not exist inside the evidence directory;
-- an observation that cites nothing;
-- a `rests_on` index that is not an observation;
-- a verdict outside `PASS`, `PASS WITH ISSUES`, `FAIL`, `PARTIAL`.
+- an issue that cites nothing;
+- nothing cited being a screenshot or recording when an issue is present.
+
+No issues renders `PASS`; issues render `PASS WITH ISSUES`.
 
 A refusal is a tool error, so the agent sees it and corrects it itself. On
 accept it renders `qa-report.md` in the evidence directory -- the one file

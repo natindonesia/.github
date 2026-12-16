@@ -283,15 +283,14 @@ jobs:
           set -euo pipefail
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
 
-      - name: Assert the verdict enum is the one the check run reads
+      - name: Assert the verdicts the report renderer writes are the ones the check run reads
         run: |
           set -euo pipefail
-          # The report's shape is `submit_report`'s schema now: the template is
-          # gone, and the four values it used to list live in the tool. If the
-          # enum and the scorer disagree, a report is accepted and never scored.
-          for verdict in PASS 'PASS WITH ISSUES' FAIL PARTIAL; do
+          # `submit_report` derives the heading from the issues list. If the
+          # renderer and the scorer disagree, a report is accepted and never scored.
+          for verdict in PASS 'PASS WITH ISSUES'; do
             grep -Fq "\"$verdict\"" actions/qa-agent/plugin/index.ts \
-              || { echo "::error::submit_report does not offer the $verdict verdict"; exit 1; }
+              || { echo "::error::submit_report does not render $verdict"; exit 1; }
             grep -Fq "$verdict" actions/qa-verdict/verdict.py \
               || { echo "::error::qa-verdict does not score $verdict"; exit 1; }
           done

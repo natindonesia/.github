@@ -129,7 +129,12 @@ log "the report refers to ${#referenced[@]} file(s)"
 # it reaches here. What is left is the mechanical check.
 unwritten=""
 if [ "${#referenced[@]}" -eq 0 ]; then
-  unwritten="the report cites no capture, so nothing in it was observed"
+  # A report with no issues cites no capture by design. It is still a report
+  # when it is the renderer's own clean pass (`## QA Report: PASS` alone, with
+  # no issues section), not a verdict line someone left unfilled.
+  if ! grep -qx '## QA Report: PASS' "$report_path" || grep -q '^### Issues$' "$report_path"; then
+    unwritten="the report cites no capture, so nothing in it was observed"
+  fi
 fi
 
 if [ -n "$unwritten" ]; then

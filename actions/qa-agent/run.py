@@ -81,6 +81,9 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
     config = {
         "$schema": "https://opencode.ai/config.json",
         "mcp": mcp,
+        # `buffer` is the room kept free, so 70% free starts compaction when the
+        # conversation reaches 30% of the window (~314k tokens on the 1M model).
+        "compaction": {"buffer": "70%"},
         "plugins": [
             {
                 "package": "./plugin/qa",

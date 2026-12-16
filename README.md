@@ -307,10 +307,10 @@ Everything else about the agent's work is its own judgement. These are not:
    product that is not running is an environment failure and is caught before the
    agent starts -- so an agent that reports "could not verify" is telling the
    truth about the change, not about its own setup.
-2. **Observation is not judgement.** Observations are reproducible and carry an
-   evidence link; judgements name the observations they rest on; anything not
-   exercised is listed as unverified. The shape is `submit_report`'s schema, and
-   the verdict it accepts is the one the check run reads.
+2. **Expected is not actual.** Each issue states what the change should do and
+   what the product did, as observable facts, and carries an evidence link. The
+   shape is `submit_report`'s schema; no issues renders `PASS`, issues render
+   `PASS WITH ISSUES`, and the check run reads that line.
 
 ### The contract the agent writes against
 

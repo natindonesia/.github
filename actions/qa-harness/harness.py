@@ -828,12 +828,14 @@ def cmd_environment(args: argparse.Namespace) -> int:
         "You have a browser, a terminal, the diff and these captures. "
         "`browser_snapshot` is the accessibility tree, `browser_take_screenshot` a "
         "still, `browser_start_video` a flow -- use them rather than writing a "
-        "driver. If the change lives on a screen you cannot reach, name that screen "
-        "and what you would have needed to see: \"not reached\" is a legitimate "
-        "observation, and one honest line about it is worth more than a plausible "
-        "guess.",
+        "driver. A flow reads better as a recording: start one before the first "
+        "click, stop it after the last, and cite it; stills are for states you "
+        "compare side by side. If the change lives on a screen you cannot reach, "
+        "name that screen and what you would have needed to see: \"not reached\" is "
+        "a legitimate observation, and one honest line about it is worth more than "
+        "a plausible guess.",
         "",
-        "Every observation in the report must name the file it comes from. A "
+        "Every issue in the report must name the file it comes from. A "
         "report that cites nothing is not a report, and the pipeline will not "
         "publish it.",
         "",

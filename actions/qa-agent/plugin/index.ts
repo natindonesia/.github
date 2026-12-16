@@ -2,8 +2,6 @@ import { Plugin } from "@opencode/plugin"
 import fs from "node:fs"
 import path from "node:path"
 
-const VERDICTS = ["PASS", "PASS WITH ISSUES", "FAIL", "PARTIAL"] as const
-
 // What a reviewer can look at without downloading anything. A report that only
 // cites text is a description of evidence, not evidence -- and the browser is
 // in the run precisely so this is always possible.
@@ -20,72 +18,67 @@ export default Plugin.define({
         description:
           "Submit the finished QA report. Call this once, as the last thing you do. " +
           "It is rejected -- and you should fix it and call again -- if a cited file does " +
-          "not exist inside the evidence directory, if there is no observation, if an " +
-          "observation cites nothing, or if nothing cited is a screenshot or recording.",
+          "not exist inside the evidence directory, if an issue cites nothing, or if " +
+          "nothing cited is a screenshot or recording.",
         options: { codemode: false },
         input: {
           type: "object",
           properties: {
-            verdict: { type: "string", enum: VERDICTS },
-            intent: { type: "string", description: "One sentence: what the change set out to do." },
-            observations: {
+            issues: {
               type: "array",
-              minItems: 1,
+              description:
+                "One entry per discrepancy between what the change should do and " +
+                "what the product does. Empty when the product behaved as intended.",
               items: {
                 type: "object",
                 properties: {
-                  did: { type: "string", description: "What you did, reproducibly." },
-                  happened: { type: "string", description: "What happened. No opinion." },
+                  intent: {
+                    type: "string",
+                    description:
+                      "What the PR is trying to achieve, inferred from the diff or PR conversation.",
+                  },
+                  expected: {
+                    type: "string",
+                    description: "What should happen in the product, described concretely.",
+                  },
+                  actual: {
+                    type: "string",
+                    description:
+                      "What actually happened, stated as observable facts without judgement.",
+                  },
                   evidence: {
                     type: "array",
                     minItems: 1,
                     items: { type: "string" },
                     description:
-                      "Paths relative to the evidence directory. At least one across the " +
-                      "whole report must be a screenshot or recording (.png, .jpg, .webp, " +
-                      ".webm, .mp4): text alone describes evidence instead of being it.",
+                      "Paths relative to the evidence directory. At least one such path " +
+                      "across the whole report must be a screenshot or recording (.png, " +
+                      ".jpg, .webp, .webm, .mp4).",
                   },
                 },
-                required: ["did", "happened", "evidence"],
+                required: ["intent", "expected", "actual", "evidence"],
                 additionalProperties: false,
               },
             },
-            judgement: { type: "string", description: "What the observations mean." },
-            rests_on: {
-              type: "array",
-              minItems: 1,
-              items: { type: "integer" },
-              description: "Observation numbers this judgement cites.",
-            },
-            not_verified: {
-              type: "array",
-              items: { type: "string" },
-              description: "What you could not exercise, and why.",
-            },
-            first_look: { type: "string", description: "What a reviewer should look at first." },
-            appendix_md: { type: "string" },
           },
-          required: ["verdict", "intent", "observations", "judgement", "rests_on", "first_look"],
+          required: ["issues"],
           additionalProperties: false,
         },
         execute: async (raw) => {
           const r = raw as any
+          const issues = r.issues ?? []
           const bad: string[] = []
 
-          if (!VERDICTS.includes(r.verdict)) bad.push(`verdict must be one of ${VERDICTS.join(", ")}`)
-          for (const [i, o] of r.observations.entries()) {
-            if (!o.evidence?.length) bad.push(`observation ${i + 1} cites no evidence`)
-            for (const e of o.evidence ?? []) {
+          for (const [i, issue] of issues.entries()) {
+            if (!issue.evidence?.length) bad.push(`issue ${i + 1} cites no evidence`)
+            for (const e of issue.evidence ?? []) {
               const p = path.resolve(evidence, e)
-              if (!p.startsWith(evidence + path.sep)) bad.push(`observation ${i + 1}: ${e} is outside the evidence directory`)
-              else if (!fs.existsSync(p)) bad.push(`observation ${i + 1}: ${e} does not exist`)
+              if (!p.startsWith(evidence + path.sep)) bad.push(`issue ${i + 1}: ${e} is outside the evidence directory`)
+              else if (!fs.existsSync(p)) bad.push(`issue ${i + 1}: ${e} does not exist`)
             }
           }
-          for (const n of r.rests_on ?? []) {
-            if (n < 1 || n > r.observations.length) bad.push(`rests_on ${n} is not an observation number`)
-          }
-          const cited: string[] = r.observations.flatMap((o: any) => o.evidence ?? [])
-          if (!cited.some((e) => VISUAL.test(e))) {
+          const cited: string[] = issues.flatMap((issue: any) => issue.evidence ?? [])
+          if (cited.length && !cited.some((e: string) => VISUAL.test(e))) {
             bad.push(
               "no screenshot or recording is cited: a report has to show what was seen, " +
                 "not only describe it. Take one with browser_take_screenshot (or record a " +
@@ -95,36 +88,33 @@ export default Plugin.define({
 
           if (bad.length) throw new Error("REJECTED, fix these and call again:\n- " + bad.join("\n- "))
 
+          const verdict = issues.length ? "PASS WITH ISSUES" : "PASS"
           const md = [
-            `## QA Report: ${r.verdict}`,
+            `## QA Report: ${verdict}`,
             "",
-            `**Intent** ${r.intent}`,
-            "",
-            "### Observations",
-            "",
-            ...r.observations.map(
-              (o: any, i: number) =>
-                `${i + 1}. ${o.did} — ${o.happened}\n   ${o.evidence.map((e: string) => `[${path.basename(e)}](${e})`).join(" ")}`,
-            ),
-            "",
-            "### Judgement",
-            "",
-            `${r.judgement} _(observations ${r.rests_on.join(", ")})_`,
-            "",
-            "### Not verified",
-            "",
-            r.not_verified?.length ? r.not_verified.map((n: string) => `- ${n}`).join("\n") : "Nothing.",
-            "",
-            "### What a reviewer should look at first",
-            "",
-            r.first_look,
-            ...(r.appendix_md ? ["", r.appendix_md] : []),
-            "",
+            ...(issues.length
+              ? [
+                  "### Issues",
+                  "",
+                  ...issues.flatMap((issue: any, i: number) => [
+                    `#### ${i + 1}`,
+                    "",
+                    `**Intent** ${issue.intent}`,
+                    "",
+                    `**Expected** ${issue.expected}`,
+                    "",
+                    `**Actual** ${issue.actual}`,
+                    "",
+                    issue.evidence.map((e: string) => `[${path.basename(e)}](${e})`).join(" "),
+                    "",
+                  ]),
+                ]
+              : ["No issues found.", ""]),
           ].join("\n")
 
           fs.mkdirSync(evidence, { recursive: true })
           fs.writeFileSync(path.join(evidence, "qa-report.md"), md)
-          return { content: `Report accepted (${r.verdict}). Stop here; the pipeline publishes it.` }
+          return { content: `Report accepted (${verdict}). Stop here; the pipeline publishes it.` }
         },
       })
     })

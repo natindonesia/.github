@@ -9,9 +9,9 @@ description: Ask an agent to verify a change by using a product that is already 
 #
 #   1. It may not build anything. A product that is not up is caught before this
 #      action runs, so "could not verify" is a statement about the change.
-#   2. Observation is not judgement, and both are structure rather than prose:
-#      the report arrives through `submit_report`, which rejects an observation
-#      that cites nothing and a citation that names a file nobody captured.
+#   2. Expected is not actual, and both are structure rather than prose: the
+#      report arrives through `submit_report`, which rejects an issue that cites
+#      nothing and a citation that names a file nobody captured.
 #
 # The runtime is OpenCode, pinned here rather than in every repository, because
 # a model whose tool layer changed under it is a different judge.

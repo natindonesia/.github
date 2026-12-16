@@ -2,11 +2,11 @@
 """Run the QA agent against a product that is already running.
 
 The report is not a file the agent writes: it is a tool call. `plugin/index.ts`
-registers `submit_report`, which refuses an observation that cites nothing and a
+registers `submit_report`, which refuses an issue that cites nothing and a
 citation that names a file nobody captured, and renders `qa-report.md` itself.
-That makes the two things this organisation cares about -- observation kept
-apart from judgement, and every claim attached to a file -- structure rather
-than prose an agent has to remember.
+That makes the two things this organisation cares about -- expected kept apart
+from actual, and every issue attached to a file -- structure rather than prose
+an agent has to remember.
 
 This script therefore does four things: lay out the runtime the agent runs in,
 build the one prompt, run OpenCode once, and stop it if it spends more than the

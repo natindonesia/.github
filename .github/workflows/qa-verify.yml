@@ -237,6 +237,10 @@ jobs:
           mode: ${{ steps.config.outputs.mode }}
           project: ${{ env.QA_PROJECT }}
           evidence-dir: ${{ env.QA_OUT }}
+          # `up` needs the declared URLs to make their hostnames resolve on the
+          # runner (a tenant/product hostname is not reachable as 127.0.0.1)
+          # and to probe them after the stack starts.
+          urls: ${{ steps.config.outputs.urls }}
           dry-run: ${{ inputs.dry-run }}
           # Read by the harness before it pulls. Empty means the workflow token.
           registry-token: ${{ env.QA_REGISTRY_TOKEN }}

@@ -542,6 +542,8 @@ def cmd_up(args: argparse.Namespace) -> int:
     head_sha = os.getenv("HEAD_SHA", "")
     urls = json.loads(args.urls) if args.urls else {}
     mode = args.mode or "single"
+    if not urls:
+        fail("up was called without URLs, so it could neither resolve their hostnames nor probe the product")
 
     ensure_hosts(urls)
 

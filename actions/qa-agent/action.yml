@@ -42,7 +42,7 @@ inputs:
   model:
     description: Model the agent runs on, as provider/model.
     required: false
-    default: openrouter/deepseek/deepseek-v4.1-flash-1017
+    default: openrouter/~deepseek/deepseek-flash-latest#high
   max-budget:
     description: Ceiling on spend, in dollars.
     required: false

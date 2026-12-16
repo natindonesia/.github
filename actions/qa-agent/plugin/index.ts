@@ -93,22 +93,23 @@ export default Plugin.define({
             `## QA Report: ${verdict}`,
             "",
             ...(issues.length
-              ? [
-                  "### Issues",
+              ? issues.flatMap((issue: any, i: number) => [
+                  `### Issue ${i + 1}`,
                   "",
-                  ...issues.flatMap((issue: any, i: number) => [
-                    `#### ${i + 1}`,
-                    "",
-                    `**Intent** ${issue.intent}`,
-                    "",
-                    `**Expected** ${issue.expected}`,
-                    "",
-                    `**Actual** ${issue.actual}`,
-                    "",
-                    issue.evidence.map((e: string) => `[${path.basename(e)}](${e})`).join(" "),
-                    "",
+                  `**Intent:** ${issue.intent}`,
+                  "",
+                  `**Expected:** ${issue.expected}`,
+                  "",
+                  `**Actual:** ${issue.actual}`,
+                  "",
+                  "**Evidence:**",
+                  "",
+                  ...issue.evidence.flatMap((e: string, j: number) => [
+                    `[${path.basename(e)}](${e})`,
+                    ...(j < issue.evidence.length - 1 ? ["", "---", ""] : []),
                   ]),
-                ]
+                  "",
+                ])
               : ["No issues found.", ""]),
           ].join("\n")
 

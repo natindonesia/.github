@@ -53,7 +53,7 @@ on:
       model:
         description: LLM model the agent runs on.
         type: string
-        default: openrouter/deepseek/deepseek-v4.1-flash-1017
+        default: openrouter/~deepseek/deepseek-flash-latest#high
       dry-run:
         description: |
           Exercise the pipeline without the agent, storage, comments or a check

@@ -235,7 +235,7 @@ def main() -> int:
     # a change needs, and the agent is the one who can tell; a budget is what the
     # run actually costs, and the agent cannot see it at all.
     max_cost = float(env("MAX_BUDGET", "0.95"))
-    model = env("LLM_MODEL", "openrouter/deepseek/deepseek-v4.1-flash-1017")
+    model = env("LLM_MODEL", "openrouter/~deepseek/deepseek-flash-latest#high")
 
     write_runtime(runtime, evidence, {"max_cost": max_cost})
     fetch_diff(runtime)

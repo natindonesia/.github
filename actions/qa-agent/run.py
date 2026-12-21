@@ -90,6 +90,7 @@ def write_runtime(runtime: Path, evidence: Path, plugin: dict) -> None:
                 "options": {
                     "evidenceDir": str(evidence),
                     "maxCost": plugin["max_cost"],
+                    "requireVisual": plugin["require_visual"],
                 },
             }
         ],
@@ -115,6 +116,13 @@ def build_prompt(evidence: Path, runtime: Path) -> str:
     environment note the harness wrote says how this product is read. A prompt
     that repeats either is a second copy of the rules, and the copies drift.
     """
+    task = env("QA_TASK")
+    if task:
+        return (
+            f"{task}\n\nRead {evidence}/input/environment.md first. "
+            f"Write evidence files inside {evidence}. "
+            f"Finish by calling submit_report."
+        )
     urls = json.loads(env("QA_URLS", "{}"))
     mode = env("QA_MODE", "single")
     if mode == "compare":
@@ -240,7 +248,8 @@ def main() -> int:
     max_cost = float(env("MAX_BUDGET", "0.95"))
     model = env("LLM_MODEL", "openrouter/~deepseek/deepseek-flash-latest#high")
 
-    write_runtime(runtime, evidence, {"max_cost": max_cost})
+    require_visual = env("QA_REQUIRE_VISUAL", "true").strip().lower() not in ("false", "0", "no")
+    write_runtime(runtime, evidence, {"max_cost": max_cost, "require_visual": require_visual})
     fetch_diff(runtime)
     prompt = build_prompt(evidence, runtime)
 

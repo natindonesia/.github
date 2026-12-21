@@ -18,8 +18,9 @@ description: Ask an agent to verify a change by using a product that is already 
 
 inputs:
   urls:
-    description: JSON object of URLs the product answers at.
-    required: true
+    description: JSON object of URLs the product answers at. Required unless `task` is given.
+    required: false
+    default: ""
   mode:
     description: compare | single
     required: false
@@ -53,6 +54,20 @@ inputs:
     description: Deprecated, has no effect.
     required: false
     default: ""
+  task:
+    description: |
+      Override the default pull-request prompt. The environment note is still
+      read from the evidence directory; use this for a scheduled audit or any
+      task other than verifying a pull request change.
+    required: false
+    default: ""
+  require-visual:
+    description: |
+      Require at least one screenshot or recording in a report with issues.
+      Pull-request verification keeps this on; system audits may cite logs and
+      command output.
+    required: false
+    default: "true"
   opencode-version:
     description: OpenCode release to run. A different release is a different judge.
     required: false
@@ -75,6 +90,8 @@ runs:
         QA_APP_PATH: ${{ inputs.path }}
         QA_ACCOUNTS_JSON: ${{ inputs.accounts }}
         QA_FOCUS: ${{ inputs.focus }}
+        QA_TASK: ${{ inputs.task }}
+        QA_REQUIRE_VISUAL: ${{ inputs.require-visual }}
         QA_OUT: ${{ inputs.evidence-dir }}
         # Outside the checkout on purpose: OpenCode loads configuration and
         # instructions from the directory it runs in and its parents, and the

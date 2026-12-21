@@ -11,6 +11,7 @@ export default Plugin.define({
   id: "qa",
   async setup(ctx) {
     const evidence = path.resolve(String(ctx.options.evidenceDir ?? ""))
+    const requireVisual = ctx.options.requireVisual !== false
 
     await ctx.tool.transform((editor) => {
       editor.add({
@@ -19,7 +20,7 @@ export default Plugin.define({
           "Submit the finished QA report. Call this once, as the last thing you do. " +
           "It is rejected -- and you should fix it and call again -- if a cited file does " +
           "not exist inside the evidence directory, if an issue cites nothing, or if " +
-          "nothing cited is a screenshot or recording.",
+          (requireVisual ? "nothing cited is a screenshot or recording." : "a citation is outside the allowed evidence."),
         options: { codemode: false },
         input: {
           type: "object",
@@ -27,19 +28,20 @@ export default Plugin.define({
             issues: {
               type: "array",
               description:
-                "One entry per discrepancy between what the change should do and " +
-                "what the product does. Empty when the product behaved as intended.",
+                "One entry per verified finding. Empty when the system behaved as intended " +
+                "or nothing worth reporting was found.",
               items: {
                 type: "object",
                 properties: {
                   intent: {
                     type: "string",
                     description:
-                      "What the PR is trying to achieve, inferred from the diff or PR conversation.",
+                      "What the system or change is trying to achieve, inferred from the " +
+                      "diff, manifests, issues or conversation.",
                   },
                   expected: {
                     type: "string",
-                    description: "What should happen in the product, described concretely.",
+                    description: "What should happen in the system, described concretely.",
                   },
                   actual: {
                     type: "string",
@@ -52,8 +54,8 @@ export default Plugin.define({
                     items: { type: "string" },
                     description:
                       "Paths relative to the evidence directory. At least one such path " +
-                      "across the whole report must be a screenshot or recording (.png, " +
-                      ".jpg, .webp, .webm, .mp4).",
+                      "across the whole report must be a screenshot or recording when " +
+                      "visual evidence is required.",
                   },
                 },
                 required: ["intent", "expected", "actual", "evidence"],
@@ -78,7 +80,7 @@ export default Plugin.define({
             }
           }
           const cited: string[] = issues.flatMap((issue: any) => issue.evidence ?? [])
-          if (cited.length && !cited.some((e: string) => VISUAL.test(e))) {
+          if (requireVisual && cited.length && !cited.some((e: string) => VISUAL.test(e))) {
             bad.push(
               "no screenshot or recording is cited: a report has to show what was seen, " +
                 "not only describe it. Take one with browser_take_screenshot (or record a " +

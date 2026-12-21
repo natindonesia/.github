@@ -44,7 +44,14 @@ MOTION_PRESET="${MOTION_PRESET:-10}"
 MAX_MOTION_BYTES="${MAX_MOTION_BYTES:-2097152}"
 
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
-PR="${PR_NUMBER:?PR_NUMBER is required}"
+PR="${PR_NUMBER:-}"
+ISSUE="${ISSUE_NUMBER:-}"
+if [ -z "$PR" ] && [ -z "$ISSUE" ]; then
+  echo "::error title=Evidence::pr-number or issue-number is required" >&2
+  exit 1
+fi
+TARGET="${PR:-$ISSUE}"
+if [ -n "$PR" ]; then TARGET_KIND="pr"; else TARGET_KIND="issue"; fi
 RUN_ID="${GITHUB_RUN_ID:-local}"
 
 log() { printf '%s\n' "$*"; }
@@ -156,13 +163,13 @@ if [ -n "$unwritten" ]; then
       printf 'This run produced no report, so there is no verdict in it: %s.\n\n' "$unwritten"
       printf 'The check run on this pull request says what the gate did with that.\n'
     } > /tmp/qa-evidence-none.md
-    if comment_id="$(gh api "repos/${REPO}/issues/${PR}/comments?per_page=100" \
+    if comment_id="$(gh api "repos/${REPO}/issues/${TARGET}/comments?per_page=100" \
         --jq "[.[] | select(.body | contains(\"${COMMENT_MARKER}\"))] | last | .id // \"\"" 2>/dev/null)"; then
       if [ -n "$comment_id" ]; then
         gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" \
           -F body=@/tmp/qa-evidence-none.md >/dev/null
       else
-        gh api -X POST "repos/${REPO}/issues/${PR}/comments" \
+        gh api -X POST "repos/${REPO}/issues/${TARGET}/comments" \
           -F body=@/tmp/qa-evidence-none.md >/dev/null
       fi
     fi
@@ -332,8 +339,8 @@ if command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 # The prefix names the repository as well as the pull request: one bucket holds
-# evidence from every repository, and PR numbers collide across them.
-PREFIX="${PREFIX_INPUT:-repo/${REPO}/pr-${PR}/${RUN_ID}}"
+# evidence from every repository, and PR/issue numbers collide across them.
+PREFIX="${PREFIX_INPUT:-repo/${REPO}/${TARGET_KIND}-${TARGET}/${RUN_ID}}"
 uploaded=0
 
 for file in "${files[@]}"; do
@@ -385,7 +392,7 @@ if [ "$POST_COMMENT" = "true" ] && [ "$DRY_RUN" != "true" ]; then
   else
     # One comment per marker: a re-run updates its own evidence instead of
     # stacking a second copy on the pull request.
-    existing="$(gh api "repos/${REPO}/issues/${PR}/comments?per_page=100" \
+    existing="$(gh api "repos/${REPO}/issues/${TARGET}/comments?per_page=100" \
       --jq "[.[] | select(.body | contains(\"${COMMENT_MARKER}\"))] | last | .id // \"\"" 2>/dev/null || true)"
     {
       printf '%s\n' "$COMMENT_MARKER"
@@ -396,12 +403,12 @@ if [ "$POST_COMMENT" = "true" ] && [ "$DRY_RUN" != "true" ]; then
       gh api -X PATCH "repos/${REPO}/issues/comments/${existing}" \
         -F body=@/tmp/qa-evidence-comment.md >/dev/null
       log "updated comment ${existing}"
-      summary "Updated the evidence comment on #${PR}."
+      summary "Updated the evidence comment on #${TARGET}."
     else
-      gh api -X POST "repos/${REPO}/issues/${PR}/comments" \
+      gh api -X POST "repos/${REPO}/issues/${TARGET}/comments" \
         -F body=@/tmp/qa-evidence-comment.md >/dev/null
       log "posted a new evidence comment"
-      summary "Posted the evidence on #${PR}."
+      summary "Posted the evidence on #${TARGET}."
     fi
   fi
 fi

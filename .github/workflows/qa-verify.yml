@@ -168,7 +168,7 @@ jobs:
           # product is a change that arranged its own verdict.
           touched="$(git diff --diff-filter=M --name-only "$BASE_SHA" "$HEAD_SHA" -- \
             "$CONFIG_PATH" "$COMPOSE_PATH" .github/workflows/verify.yml \
-            .github/verify .github/qa fixtures/qa 2>/dev/null || true)"
+            .github/verify .github/qa .github/qa-cleanup.sh fixtures/qa 2>/dev/null || true)"
           if [ -z "$touched" ]; then
             exit 0
           fi
@@ -381,6 +381,20 @@ jobs:
           compose: ${{ env.QA_COMPOSE }}
           project: ${{ env.QA_PROJECT }}
           log: ${{ runner.temp }}/product.log
+
+      - name: Clean up external resources
+        # Runs even when the agent/report failed, after the product is stopped.
+        # A repository opts in with an executable `.github/qa-cleanup.sh` in the
+        # harness checkout (so a pull request cannot edit its own cleanup).
+        if: always() && steps.scope.outputs.applies == 'true'
+        working-directory: harness
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ -f .github/qa-cleanup.sh ]; then
+            echo "running repository cleanup hook"
+            bash .github/qa-cleanup.sh
+          fi
 
       - name: Upload the product log
         if: always()

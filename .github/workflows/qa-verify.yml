@@ -76,6 +76,13 @@ on:
           package: a fine-grained PAT with `read:packages`, an installation
           token, or that repository added to the package's access list.
         required: false
+      QA_COMPOSE_ENV:
+        description: |
+          Optional dotenv lines for compose interpolation (for example
+          credentials for an external service the product uses). Written to
+          `.env` in the harness checkout before the product starts, never
+          printed, and never exposed to the agent environment.
+        required: false
 
 permissions:
   contents: read
@@ -219,6 +226,23 @@ jobs:
             echo
             printf '%s\n' "$affected" | while IFS= read -r name; do printf -- "- \`%s\`\n" "$name"; done
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write compose environment for the repository
+        if: steps.scope.outputs.applies == 'true'
+        working-directory: harness
+        env:
+          QA_COMPOSE_ENV: ${{ secrets.QA_COMPOSE_ENV }}
+        run: |
+          set -euo pipefail
+          # Optional repository secret with KEY=VALUE lines for docker compose
+          # interpolation (${KEY}) in compose.verify.yaml. The file lives in
+          # the harness checkout, which is separate from the evidence directory
+          # and the agent's workspace environment.
+          if [ -n "${QA_COMPOSE_ENV:-}" ]; then
+            umask 077
+            printf '%s\n' "$QA_COMPOSE_ENV" > .env
+            echo "compose environment overrides written for this run"
+          fi
 
       - name: Install the verification toolchain
         if: steps.scope.outputs.applies == 'true'
